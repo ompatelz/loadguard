@@ -71,6 +71,18 @@ with sync_playwright() as p:
         if demo:
             own_email(page, width)
         page.click("#try")
+        page.wait_for_selector("#rows td", timeout=60_000)
+        with page.expect_download() as info:
+            page.click("#download")
+        data = Path(info.value.path()).read_bytes()
+        if data.count(b"\r\n") != 4 or b"Memphis, TN" not in data:
+            problems.append(f"{width}px: CSV is wrong: {data[:300]}")
+        eml = b"Subject: load\nDate: Mon, 5 Jan 2026 09:00:00 +0000\n\nPU Ames, IA tomorrow\n"
+        upload = {"name": "a.eml", "mimeType": "message/rfc822", "buffer": eml}
+        page.set_input_files("#files", upload)
+        page.fill("#pasted", "")
+        page.click("#batch")
+        page.wait_for_selector("#rows td:text('2026-01-06')")
         page.click("#save")
         page.wait_for_selector(".load")
         page.click("text=Approve")

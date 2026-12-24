@@ -141,14 +141,15 @@ def build(out: Path, runtime: bool = True) -> None:
         '<meta charset="utf-8">',
         f'<meta charset="utf-8">\n<meta http-equiv="Content-Security-Policy" content="{CSP}">',
     )
-    skip = '<a class="skip" href="#s-email">Skip to the dispatch desk</a>'
+    skip = '<a class="skip" href="#s-batch">Skip to the dispatch desk</a>'
     page = replace(
         page,
         skip,
         f'{skip}\n<aside class="demo-banner" aria-label="About this demo">'
         "<strong>Static demo.</strong> "
-        f'<a href="#s-email">Paste your own email</a> and the real Python code reads it in your '
-        f"browser. Sample results and risk scores were recorded on {data['built']} (samples read "
+        f'<a href="#s-batch">Try your own emails</a>: the real Python code reads them in your '
+        "browser and they are not sent anywhere. "
+        f"Ticket samples and risk scores were recorded on {data['built']} (samples read "
         f'as if today were {data["read_as"]}). <a href="{REPO}">Code and how to run it</a></aside>',
     )
     page = replace(

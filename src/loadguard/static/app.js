@@ -10,6 +10,18 @@ DEL: Atlanta, GA 1/8
 note: 2nd sheet says 44,500 lbs??
 no rate from shipper yet, send me your number
 thx`;
+const BATCH_SAMPLE = `${SAMPLE}
+---
+Load available
+Pickup: Chicago, IL 1/7
+Delivery: Columbus, OH 1/8
+Dry van, 38,000 lbs
+Rate $1,450
+---
+can you cover this?
+Memphis, TN to Tulsa, OK
+flatbed, pickup 1/9
+paying $2.40/mile`;
 const LABELS = { inspections:"Inspections", states:"States inspected in", violations:"Violations",
   oos:"Out-of-service orders", driver_oos:"Driver OOS", vehicle_oos:"Vehicle OOS",
   prior_crashes:"Prior crashes", prior_fatalities:"Prior fatalities",
@@ -34,7 +46,12 @@ async function call(url, body) {
   const res = await fetch(url, body && { method:"POST",
     headers:{ "Content-Type":"application/json" }, body:JSON.stringify(body) });
   if (res.status === 429) throw new Error("Too many requests. Wait a minute and try again.");
-  if (!res.ok) throw new Error(`Request failed (${res.status}). Check the input.`);
+  if (res.status === 413) throw new Error("Too much to read at once. Try fewer or smaller emails.");
+  if (!res.ok) {
+    const { detail } = await res.json().catch(() => ({}));
+    throw new Error(typeof detail === "string" ? detail
+      : `Request failed (${res.status}). Check the input.`);
+  }
   return res.json();
 }
 const show = v => v === null ? "Missing" : typeof v === "object"
@@ -96,6 +113,56 @@ function extract() {
   return call("/api/extract", { text:$("email").value })
     .then(card => mine === latest && renderCard(card))
     .catch(e => mine === latest && stale(e.message));
+}
+
+/* many emails to CSV */
+let csv = "", batchRun = 0;
+function clearBatch(message) {
+  batchRun++;
+  csv = "";
+  $("download").disabled = true;
+  $("rows").replaceChildren();
+  $("batch-status").textContent = message;
+}
+function renderRows(rows) {
+  const table = el("table");
+  table.insertRow().append(...["Email", "From", "To", "Pickup", "Delivery", "Equipment", "Weight",
+    "Rate", "To check"].map(h => el("th", h)));
+  for (const r of rows) {
+    const rate = r.rate === null ? null : { amount:r.rate, type:r.rate_type };
+    table.insertRow().append(...[r.source, r.origin, r.destination, r.pickup_date, r.delivery_date,
+      r.equipment, r.weight_lbs, rate].map(v => el("td", v === null ? "" : show(v))),
+      el("td", r.to_check || "Nothing flagged"));
+  }
+  $("rows").replaceChildren(table);
+}
+async function runBatch() {
+  clearBatch("Reading the emails.");
+  const mine = batchRun;
+  try {
+    const picked = [...$("files").files];
+    if (picked.length > 50) throw new Error("Choose 50 files or fewer.");
+    if (picked.some(f => f.size > 1e6)) throw new Error("Each file must be under 1 MB.");
+    const files = await Promise.all(picked.map(async f => ({ name:f.name, text:await f.text() })));
+    const result = await call("/api/batch", { pasted:$("pasted").value, files });
+    if (mine !== batchRun) return;
+    csv = result.csv;
+    renderRows(result.rows);
+    $("download").disabled = false;
+    const flagged = result.rows.filter(r => r.to_check).length;
+    $("batch-status").textContent = `${result.rows.length} rows, ${flagged} with something to ` +
+      "check. A row with nothing flagged can still be wrong.";
+  } catch (e) {
+    if (mine === batchRun) clearBatch(e.message);
+  }
+}
+function download() {
+  // The byte order mark makes Excel read the file as UTF-8.
+  const a = el("a");
+  a.href = URL.createObjectURL(new Blob(["\ufeff", csv], { type:"text/csv" }));
+  a.download = "loads.csv";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
 /* review board */
@@ -274,11 +341,15 @@ $("email").oninput = edited;
 $("sample").onclick = () => { $("email").value = SAMPLE; edited(); };
 $("extract").onclick = extract;
 $("try").onclick = () => {
-  $("email").value = SAMPLE;
-  extract();
-  $("s-email").scrollIntoView();
-  $("extract").focus({ preventScroll:true });
+  $("files").value = "";
+  $("pasted").value = BATCH_SAMPLE;
+  runBatch();
+  $("s-batch").scrollIntoView();
+  $("batch").focus({ preventScroll:true });
 };
+$("batch").onclick = runBatch;
+$("download").onclick = download;
+$("pasted").oninput = $("files").onchange = () => clearBatch("Input changed. Press Read emails.");
 $("save").onclick = () => call("/api/queue", { text:$("email").value })
   .then(loadQueue).then(() => $("s-queue").scrollIntoView())
   .catch(fail("card"));

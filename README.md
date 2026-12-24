@@ -1,9 +1,14 @@
 # LoadGuard
 
-**Paste a broker's load email, get a checked load ticket that shows what is missing before you book
-it, plus a crash-risk estimate for the carrier.**
+**Turn a stack of broker load emails into one CSV, with missing or conflicting details marked for a
+person to check. Plus a single-email load ticket and a carrier crash-risk estimate.**
 
 ### [Open the live demo](https://ompatelz.github.io/loadguard/)
+
+**Emails to CSV:** upload saved `.eml` or `.txt` files, or paste several emails with a `---` line
+between them, then download one row per email. The columns are generic (`source`, the seven fields,
+`rate_type`, `to_check`); matching them to a particular TMS import is not done here. Outlook `.msg`
+files and attachments are not read.
 
 **Paste your own broker email:** the project's `extract.py` reads it in your browser (Python via
 Pyodide) and the text is not sent anywhere. The sample tickets and the risk scores are recorded from
@@ -70,6 +75,7 @@ inspection file only holds about three years, so a later retrain needs newer dat
 | Method | Path | Purpose |
 | --- | --- | --- |
 | POST | `/api/extract` | `{"text": ...}` to load card, flags and reply |
+| POST | `/api/batch` | `{"pasted": ..., "files": [{"name", "text"}]}` to rows and CSV |
 | POST | `/api/risk` | carrier counts to probability, band and top factors |
 | POST / GET | `/api/queue` | add an email to the review queue / list it |
 | POST | `/api/queue/{id}` | approve or reject |
@@ -177,7 +183,7 @@ The [live demo](https://ompatelz.github.io/loadguard/) is rebuilt on every push 
 
 - **Recorded:** the sample tickets and the carrier risk scores, produced by calling the real app at
   build time.
-- **Live:** any email you type, paste or edit is read by `src/loadguard/extract.py`, copied unchanged
+- **Live:** the CSV batch, and any email you type, paste or edit, are read by `src/loadguard/extract.py`, copied unchanged
   into the site and run in [Pyodide](https://pyodide.org) 314.0.8. Python is downloaded only when
   you first ask for this. Dates such as "Thursday" are read relative to your own date. The optional
   LLM gap-filler is never used.

@@ -1,10 +1,15 @@
 """Rules-based extraction of a load card from a broker email, with an optional LLM gap-filler."""
 
+import csv
+import email
+import html
+import io
 import json
 import os
 import re
 import urllib.request
 from datetime import date, timedelta
+from email import policy
 
 FIELDS = (
     "origin",
@@ -16,6 +21,9 @@ FIELDS = (
     "rate",
 )
 MAX_LEGAL_PAYLOAD = 48_000
+MAX_BATCH = 50
+MAX_EMAIL_CHARS = 10_000
+CSV_COLUMNS = ("source", *FIELDS, "rate_type", "to_check")
 
 STATES = set(
     "AL AK AZ AR CA CO CT DE FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM "
@@ -424,3 +432,69 @@ def draft_reply(fields: dict, flags: list) -> str:
         else "Everything we need is here. Please send the rate confirmation."
     )
     return f"Hi,\n\nThanks for the load. Here is what we have:\n{summary}\n\n{ask}\n\nThank you"
+
+
+def _read_eml(raw: str) -> tuple[str, date | None]:
+    """Subject and body of a saved .eml, and the day it was sent ("tomorrow" counts from there).
+
+    The other headers are left out: "Date:" would read as a delivery date.
+    """
+    message = email.message_from_bytes(raw.encode("utf-8", "replace"), policy=policy.default)
+    part = message.get_body(preferencelist=("plain", "html"))
+    body = part.get_content() if part else ""
+    if part and part.get_content_subtype() == "html":
+        body = re.sub(r"(?is)<(style|script)\b.*?</\1>", " ", body)
+        body = re.sub(r"(?i)<br\s*/?>|</(p|div|tr|li)>", "\n", body)
+        body = html.unescape(re.sub(r"<[^<>]*>", " ", body)).replace("\xa0", " ")
+    try:
+        sent = message["date"].datetime.date()
+    except (AttributeError, TypeError, ValueError):
+        sent = None
+    body = body.strip()
+    return (f"{message['subject'] or ''}\n{body}" if body else ""), sent
+
+
+def _cell(value) -> str:
+    """A spreadsheet runs a cell that starts like a formula, and file names are untrusted."""
+    text = "" if value is None else str(value)
+    return f"'{text}" if text.startswith(("=", "+", "-", "@", "\t", "\r")) else text
+
+
+def build_batch(pasted: str, files: list[dict], today: date | None = None) -> dict:
+    """One row per email, pasted (split at lines of ---) or uploaded as .eml/.txt, plus the CSV."""
+    # shortcut: a "---" line inside one pasted email splits it; upload files if that happens.
+    parts = [p for p in re.split(r"(?m)^[ \t]*---[ \t]*\r?$", pasted) if p.strip()]
+    emails = [(f"Pasted email {i}", text, False) for i, text in enumerate(parts, 1)]
+    emails += [(f["name"], f["text"], f["name"].lower().endswith(".eml")) for f in files]
+    if not emails:
+        raise ValueError("Paste an email or choose a file first.")
+    if len(emails) > MAX_BATCH:
+        raise ValueError(f"{len(emails)} emails is too many: the limit is {MAX_BATCH} at a time.")
+
+    rows = []
+    for name, text, is_eml in emails:
+        row = dict.fromkeys(CSV_COLUMNS) | {"source": name}
+        rows.append(row)
+        sent = None
+        if is_eml:
+            try:
+                text, sent = _read_eml(text)
+            except (LookupError, ValueError, KeyError):  # unknown charset, broken headers
+                text = ""
+        # A row that says why beats a missing row or a silently cut-off email.
+        if not text.strip():
+            row["to_check"] = "NOT READ: no text found in this email."
+        elif len(text) > MAX_EMAIL_CHARS:
+            row["to_check"] = f"NOT READ: over {MAX_EMAIL_CHARS:,} characters."
+        else:
+            card = build_card(text, sent or today)
+            row.update(card["fields"])
+            if rate := card["fields"]["rate"]:
+                row["rate"], row["rate_type"] = rate["amount"], rate["type"]
+            row["to_check"] = " ".join(flag["message"] for flag in card["flags"])
+
+    out = io.StringIO()
+    writer = csv.writer(out)
+    writer.writerow(CSV_COLUMNS)
+    writer.writerows([_cell(row[c]) for c in CSV_COLUMNS] for row in rows)
+    return {"rows": rows, "csv": out.getvalue()}

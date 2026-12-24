@@ -17,7 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, BeforeValidator, Field
 
 from loadguard import risk
-from loadguard.extract import build_card
+from loadguard.extract import MAX_BATCH, build_batch, build_card
 
 STATIC = Path(__file__).parent / "static"
 EXTRACTION_METRICS = Path(__file__).parent / "model" / "extraction_metrics.json"
@@ -131,6 +131,16 @@ class Email(BaseModel):
     text: Annotated[str, Field(min_length=1, max_length=10_000), BeforeValidator(valid_utf8)]
 
 
+class Upload(BaseModel):
+    name: Annotated[str, Field(max_length=200), BeforeValidator(valid_utf8)]
+    text: Annotated[str, Field(max_length=MAX_BODY_BYTES), BeforeValidator(valid_utf8)]
+
+
+class Batch(BaseModel):
+    pasted: Annotated[str, Field(max_length=MAX_BODY_BYTES), BeforeValidator(valid_utf8)] = ""
+    files: Annotated[list[Upload], Field(max_length=MAX_BATCH)] = []
+
+
 def visitor(request: Request, response: Response) -> str:
     """Random per-browser id so visitors of a public demo cannot read or edit each other's queue."""
     sid = request.cookies.get("lg_session", "")
@@ -184,6 +194,14 @@ def health():
 @app.post("/api/extract")
 def extract(email: Email):
     return build_card(email.text)
+
+
+@app.post("/api/batch")
+def batch(emails: Batch):
+    try:
+        return build_batch(emails.pasted, [f.model_dump() for f in emails.files])
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from None
 
 
 @app.post("/api/risk")

@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
-<a class="skip" href="#s-email">Skip to the dispatch desk</a>
+<a class="skip" href="#s-batch">Skip to the dispatch desk</a>
 <header class="topbar">
   <div class="wrap bar">
     <a class="brand" href="#top">
@@ -18,7 +18,7 @@
     </a>
     <span class="tag">Demo: synthetic emails and invented carriers</span>
     <nav aria-label="Sections">
-      <a href="#s-email">Load ticket</a><a href="#s-carrier">Carrier check</a>
+      <a href="#s-batch">Emails to CSV</a><a href="#s-email">Load ticket</a><a href="#s-carrier">Carrier check</a>
       <a href="#s-queue">Review board</a><a href="#s-results">Measured results</a>
     </nav>
   </div>
@@ -28,11 +28,12 @@
   <div class="hero">
     <div class="wrap hero-grid">
       <div class="hero-copy">
-        <h1>Messy broker email in. Checked load ticket out.</h1>
-        <p>LoadGuard flags what is missing or conflicting, drafts the reply, and estimates a
-          carrier's crash risk from public FMCSA data.</p>
+        <h1>Load emails in. One spreadsheet out.</h1>
+        <p>Drop in several broker emails and download a CSV: lane, dates, equipment, weight and
+          rate, one row each, with missing or conflicting details marked. It can also be wrong
+          without a mark, so check each row before you book.</p>
         <div class="actions">
-          <button id="try" class="primary">Try it with a sample email</button>
+          <button id="try" class="primary">Make a CSV from 3 sample emails</button>
           <a class="button ghost" href="#s-results">See measured results</a>
         </div>
       </div>
@@ -55,6 +56,20 @@
   </div>
 
   <div class="wrap desk">
+    <section id="s-batch" class="panel wide" aria-labelledby="h-batch">
+      <h2 id="h-batch">Emails to CSV</h2>
+      <label for="files">Saved emails (.eml or .txt), up to 50 at once</label>
+      <input id="files" type="file" multiple accept=".eml,.txt,message/rfc822,text/plain">
+      <label for="pasted">Or paste them, with a line containing only <code>---</code> between emails</label>
+      <textarea id="pasted" rows="8" spellcheck="false"></textarea>
+      <div class="actions">
+        <button id="batch" class="primary">Read emails</button>
+        <button id="download" class="ghost" disabled>Download CSV</button>
+      </div>
+      <p class="note" id="batch-status" role="status">No rows yet.</p>
+      <div id="rows" class="scroll" tabindex="0" role="region" aria-label="Extracted rows"></div>
+    </section>
+
     <section id="s-email" class="panel intake" aria-labelledby="h-email">
       <h2 id="h-email">Broker email</h2>
       <label for="email">Paste a load email. Do not paste confidential email into a public demo.</label>

@@ -17,25 +17,34 @@ function python() {
     py.runPython(`
 import json
 from datetime import date
-from extract import build_card
+from extract import build_batch, build_card
 
 def read(text, today):
     return json.dumps(build_card(text, date.fromisoformat(today)))
+
+def read_batch(payload, today):
+    emails = json.loads(payload)
+    try:
+        return json.dumps(build_batch(emails["pasted"], emails["files"], date.fromisoformat(today)))
+    except ValueError as error:
+        return json.dumps({"detail": str(error)})
 `);
-    return py.globals.get("read");
+    return { card:py.globals.get("read"), batch:py.globals.get("read_batch") };
   })().catch(() => {
     engine = undefined;  // let the next press try again
     throw new Error("Could not load Python in this browser. Try again, or run the app from the code.");
   });
 }
 
+const localToday = () => new Date().toLocaleDateString("en-CA");  // the visitor's own YYYY-MM-DD
+
 async function cardFor(text, loading) {
   const sample = RECORDED.samples.find(s => s.text === text);
   if (sample) return { ...sample.card, source:"Recorded result, not run just now." };
   if (!text.trim()) throw new Error("Paste an email first.");
   if (!engine) loading?.();
-  const read = await python();
-  const today = new Date().toLocaleDateString("en-CA");  // the visitor's own YYYY-MM-DD
+  const read = (await python()).card;
+  const today = localToday();
   return { ...JSON.parse(read(text, today)),
     source:`Live: extract.py read this in your browser, as if today were ${today}.` };
 }
@@ -45,6 +54,13 @@ async function answer(url, body) {
     const waiting = document.querySelector("#card .empty");
     if (waiting) waiting.textContent = "Downloading Python from this site (first time only).";
   });
+  if (url === "/api/batch") {
+    if (!engine) {
+      document.querySelector("#batch-status").textContent =
+        "Downloading Python from this site (first time only).";
+    }
+    return JSON.parse((await python()).batch(JSON.stringify(body), localToday()));
+  }
   if (url === "/api/risk") return RECORDED.risk.find(r => sameCounts(r.input, body))?.result;
   if (url === "/api/carriers") return RECORDED.carriers;
   if (url === "/api/model") return RECORDED.model;
@@ -62,7 +78,8 @@ async function answer(url, body) {
 window.fetch = async (url, options) => {
   if (!String(url).startsWith("/api/")) return realFetch(url, options);
   const found = await answer(url, options?.body && JSON.parse(options.body));
-  return new Response(JSON.stringify(found ?? {}), { status:found ? 200 : 404 });
+  const status = !found ? 404 : found.detail ? 422 : 200;
+  return new Response(JSON.stringify(found ?? {}), { status });
 };
 
 // Deferred scripts all run before this event, so app.js has built the page by now.
@@ -88,7 +105,6 @@ addEventListener("DOMContentLoaded", () => {
     else email.focus();
   };
   pick.onchange = () => choose(pick.value);
-  byId("try").addEventListener("click", () => choose(0));
   email.addEventListener("input", () => {
     const i = RECORDED.samples.findIndex(s => s.text === email.value);
     pick.value = i < 0 ? "own" : i;
