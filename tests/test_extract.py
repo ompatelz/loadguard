@@ -143,3 +143,12 @@ def test_a_sentence_end_is_not_part_of_the_city():
 def test_a_pickup_day_after_the_lane_is_not_the_delivery_day():
     fields = card("pu chicago il to dallas tx thursday, deliver saturday")["fields"]
     assert (fields["pickup_date"], fields["delivery_date"]) == ("2026-12-31", "2027-01-02")
+
+
+def test_lookalike_letters_do_not_crash():
+    result = card("Akron, ohıo to Reno, NV ſunday")
+    assert result["fields"]["pickup_date"] is None
+
+
+def test_reference_numbers_and_sizes_are_not_dates():
+    assert card("Load #12/26, tarps 4/8 ft")["fields"]["pickup_date"] is None

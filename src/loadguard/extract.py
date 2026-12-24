@@ -46,7 +46,8 @@ _STATE_NAMES = dict(
     ).split(",")
 )
 # Only after a comma: "Akron, Ohio" is a place, "Ohio produce" is not.
-STATE_NAME = re.compile(rf",[ \t]*({'|'.join(_STATE_NAMES)})\b", re.I)
+# re.A: without it "ohıo" (dotless i) matches "ohio" and then has no table entry.
+STATE_NAME = re.compile(rf",[ \t]*({'|'.join(_STATE_NAMES)})\b", re.I | re.A)
 # Lowercase places are trusted only as a whole lane: "dayton oh to erie pa".
 _LOWER = (
     r"((?:(?:st\.?|san|fort|ft|new|el|los|las|santa|des|sioux|salt|little|grand|green|kansas) )?"
@@ -89,7 +90,8 @@ _MONTH = (
 _TH = r"(?:st|nd|rd|th)"
 DATE = re.compile(
     r"\b(?:(?P<iso>\d{4}-\d{2}-\d{2})"
-    r"|(?P<m>\d{1,2})/(?P<d>\d{1,2})(?:/(?P<y>\d{2,4}))?(?![\d/])"
+    # Not "#12/26" (a reference number) or "4/8 ft" (a tarp size).
+    r"|(?<!#)(?P<m>\d{1,2})/(?P<d>\d{1,2})(?:/(?P<y>\d{2,4}))?(?![\d/]|[ \t]*(?:ft|feet|foot)\b)"
     rf"|(?P<mon>{_MONTH})\.?[ \t]+(?P<md>\d{{1,2}}){_TH}?\b"
     rf"|(?P<dm>\d{{1,2}}){_TH}?(?:[ \t]+of)?[ \t]+(?P<dmon>{_MONTH})"
     rf"|(?:on|by)[ \t]+the[ \t]+(?P<ord>\d{{1,2}}){_TH}\b"
@@ -189,7 +191,7 @@ def _parse_date(m: re.Match, today: date) -> str | None:
         return (
             result.replace(year=today.year + 1) if (today - result).days > 60 else result
         ).isoformat()
-    except ValueError:
+    except (ValueError, StopIteration):  # StopIteration: "ſunday" matches "sunday" under re.I
         return None
 
 
