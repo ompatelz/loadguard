@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: loadguard
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: GROQ_API_KEY
+        sync: false

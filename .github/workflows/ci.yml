@@ -1,0 +1,34 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - run: uv sync --locked --all-groups
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run pytest
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t loadguard .
+      - name: Smoke test the container
+        run: |
+          docker run -d --name app -p 8000:8000 loadguard
+          curl --retry 20 --retry-delay 1 --retry-all-errors -fsS http://localhost:8000/health
+          curl -fsS -H 'Content-Type: application/json' http://localhost:8000/api/extract \
+            -d '{"text":"Pickup: Dallas, TX 1/6"}'
+          curl -fsS -H 'Content-Type: application/json' http://localhost:8000/api/queue \
+            -d '{"text":"Pickup: Dallas, TX 1/6"}'
+          curl -fsS -H 'Content-Type: application/json' http://localhost:8000/api/risk \
+            -d '{"inspections":4,"states":2,"violations":1,"oos":0,"driver_oos":0,"vehicle_oos":0,"prior_crashes":0,"prior_fatalities":0,"prior_injuries":0,"years_registered":9}'
