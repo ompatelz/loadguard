@@ -30,7 +30,6 @@ DEMO_CARRIERS = {
         prior_crashes=0,
         prior_fatalities=0,
         prior_injuries=0,
-        years_registered=9,
     ),
     "Demo carrier B (synthetic: mid-size, mixed record)": dict(
         inspections=25,
@@ -42,7 +41,6 @@ DEMO_CARRIERS = {
         prior_crashes=1,
         prior_fatalities=0,
         prior_injuries=1,
-        years_registered=4,
     ),
     "Demo carrier C (synthetic: busy, repeat crashes)": dict(
         inspections=90,
@@ -54,7 +52,6 @@ DEMO_CARRIERS = {
         prior_crashes=7,
         prior_fatalities=0,
         prior_injuries=4,
-        years_registered=2,
     ),
 }
 
@@ -75,7 +72,6 @@ class Carrier(BaseModel):
     prior_crashes: int = Field(ge=0, le=100_000)
     prior_fatalities: int = Field(ge=0, le=10_000)
     prior_injuries: int = Field(ge=0, le=100_000)
-    years_registered: float | None = Field(default=None, ge=0, le=100)
 
 
 class Decision(BaseModel):

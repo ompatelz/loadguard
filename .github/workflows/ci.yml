@@ -31,4 +31,4 @@ jobs:
           curl -fsS -H 'Content-Type: application/json' http://localhost:8000/api/queue \
             -d '{"text":"Pickup: Dallas, TX 1/6"}'
           curl -fsS -H 'Content-Type: application/json' http://localhost:8000/api/risk \
-            -d '{"inspections":4,"states":2,"violations":1,"oos":0,"driver_oos":0,"vehicle_oos":0,"prior_crashes":0,"prior_fatalities":0,"prior_injuries":0,"years_registered":9}'
+            -d '{"inspections":4,"states":2,"violations":1,"oos":0,"driver_oos":0,"vehicle_oos":0,"prior_crashes":0,"prior_fatalities":0,"prior_injuries":0}'

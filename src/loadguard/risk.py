@@ -1,7 +1,6 @@
 """Carrier crash-risk estimate: feature building and inference."""
 
 import json
-import math
 from functools import lru_cache
 from pathlib import Path
 
@@ -19,7 +18,6 @@ FEATURES = {
     "prior_crashes": "prior reported crashes",
     "prior_fatalities": "prior crash fatalities",
     "prior_injuries": "prior crash injuries",
-    "years_registered": "years registered",
 }
 
 
@@ -27,7 +25,6 @@ def feature_row(raw: dict) -> list[float]:
     """Turn raw counts into the model's feature vector (same code for training and serving)."""
     n = raw["inspections"]
     per = lambda key: raw[key] / n if n else 0.0  # noqa: E731
-    years = raw.get("years_registered")
     return [
         n,
         raw["states"],
@@ -38,7 +35,6 @@ def feature_row(raw: dict) -> list[float]:
         raw["prior_crashes"],
         raw["prior_fatalities"],
         raw["prior_injuries"],
-        math.nan if years is None else years,
     ]
 
 

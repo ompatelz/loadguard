@@ -35,7 +35,7 @@ def test_demo_carriers_are_ordered_by_risk(client):
 
 def test_risk_validates_and_explains(client):
     carrier = next(iter(api.DEMO_CARRIERS.values()))
-    body = client.post("/api/risk", json=carrier | {"years_registered": None}).json()
+    body = client.post("/api/risk", json=carrier).json()
     assert len(body["drivers"]) == 3 and "not a judgement" in body["disclaimer"]
     assert client.post("/api/risk", json=carrier | {"inspections": -1}).status_code == 422
 

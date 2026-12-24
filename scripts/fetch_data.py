@@ -16,13 +16,12 @@ import urllib.request
 from pathlib import Path
 
 BASE = "https://data.transportation.gov/resource/"
-INSPECTIONS, CRASHES, CENSUS = "fx4q-ay7w", "aayw-vxb3", "az4n-8mr2"
+INSPECTIONS, CRASHES = "fx4q-ay7w", "aayw-vxb3"
 SAMPLE = "% 10 = 7"
 FEATURES = ("20231223", "20250630")
 LABEL = ("20250701", "20260630")
 PRIOR_CRASH = ("20220701", "20250630")
 PAGE = 50000
-CENSUS_PAGE = 500_000  # one big request: anonymous calls are rate limited
 OUT = Path(__file__).resolve().parents[1] / "data"
 
 
@@ -62,32 +61,13 @@ def fetch(dataset, name, **params):
             return rows
 
 
-def fetch_census(cohort):
-    """Keyset pagination: deep offsets over the 4M-row census are very slow."""
-    wanted = {str(int(d)) for d in cohort}
-    rows, last = [], 0
-    while True:
-        page = query(
-            CENSUS,
-            select="dot_number,add_date,power_units",
-            where=f"dot_number > {last} AND dot_number {SAMPLE}",
-            order="dot_number",
-            limit=CENSUS_PAGE,
-        )
-        rows += [r for r in page if str(int(r["dot_number"])) in wanted]
-        print(f"census: {len(rows)} cohort rows", flush=True)
-        if len(page) < CENSUS_PAGE:
-            return save("census", rows)
-        last = int(page[-1]["dot_number"])
-
-
 def between(col, window):
     return f"{col} between '{window[0]}' and '{window[1]}'"
 
 
 def main():
     OUT.mkdir(exist_ok=True)
-    cohort = fetch(
+    fetch(
         INSPECTIONS,
         "inspections",
         select="dot_number,count(*) as n_insp,sum(viol_total::number) as viol,"
@@ -115,8 +95,6 @@ def main():
         group="dot_number",
         order="dot_number",
     )
-    # power_units is a *current* snapshot: used only for an ablation, never by the shipped model.
-    fetch_census([r["dot_number"] for r in cohort])
 
 
 if __name__ == "__main__":

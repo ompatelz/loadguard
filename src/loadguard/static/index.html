@@ -75,7 +75,7 @@ Second sheet says 44,500 lbs, can you check?`;
 const LABELS = { inspections:"Inspections", states:"States inspected in", violations:"Violations",
   oos:"Out-of-service orders", driver_oos:"Driver OOS", vehicle_oos:"Vehicle OOS",
   prior_crashes:"Prior crashes", prior_fatalities:"Prior fatalities",
-  prior_injuries:"Prior injuries", years_registered:"Years registered" };
+  prior_injuries:"Prior injuries" };
 
 // textContent only: email text is untrusted and must never become HTML.
 function el(tag, text, cls) {
@@ -132,8 +132,7 @@ $("save").onclick = () => call("/api/queue", { text:$("email").value })
 
 for (const [name, label] of Object.entries(LABELS)) {
   const wrap = el("label", label), input = el("input");
-  Object.assign(input, { name, type:"number", min:0, required:name !== "years_registered",
-    step:name === "years_registered" ? "any" : 1 });
+  Object.assign(input, { name, type:"number", min:0, required:true, step:1 });
   wrap.append(input);
   $("fields").append(wrap);
 }
@@ -148,7 +147,7 @@ call("/api/carriers").then(carriers => {
 $("carrier").onsubmit = e => {
   e.preventDefault();
   const body = Object.fromEntries([...new FormData(e.target)]
-    .map(([k, v]) => [k, v === "" ? null : Number(v)]));
+    .map(([k, v]) => [k, Number(v)]));
   call("/api/risk", body).then(r => {
     const list = el("ul");
     r.drivers.forEach(d => list.append(el("li", `${d.factor} ${d.effect} the estimate`)));

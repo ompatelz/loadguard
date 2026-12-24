@@ -41,13 +41,6 @@
     0.0003,
     0.0096
   ],
-  "ablation_with_current_power_units_not_shipped": {
-    "roc_auc": 0.7708,
-    "pr_auc": 0.438,
-    "brier": 0.07936,
-    "top_decile_precision": 0.4624,
-    "top_decile_recall": 0.4165
-  },
   "calibration_by_decile": [
     {
       "predicted": 0.0341,

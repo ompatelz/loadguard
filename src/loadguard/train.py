@@ -5,7 +5,6 @@ uv run --group train python -m loadguard.train
 
 import csv
 import json
-from datetime import date
 from pathlib import Path
 
 import lightgbm as lgb
@@ -19,7 +18,6 @@ from sklearn.preprocessing import StandardScaler
 from loadguard.risk import FEATURES, MODEL_DIR, feature_row
 
 DATA = Path("data")
-CUTOFF = date(2025, 7, 1)  # first day of the label window
 SEED = 7
 PARAMS = dict(
     objective="binary",
@@ -39,25 +37,11 @@ def read(name: str) -> dict[str, dict]:
         return {r["dot_number"]: r for r in csv.DictReader(fh)}
 
 
-def years_registered(add_date: str | None) -> float | None:
-    """Census dates look like 19740601 (optionally followed by a time)."""
-    try:
-        added = date(int(add_date[:4]), int(add_date[4:6]), int(add_date[6:8]))
-    except (TypeError, ValueError):
-        return None
-    return round((CUTOFF - added).days / 365.25, 2) if added < CUTOFF else None
-
-
 def build_dataset():
     inspections, prior, label = read("inspections"), read("crashes_prior"), read("crashes_label")
-    census = read("census") if (DATA / "census.csv").exists() else {}
-    rows, y, power_units = [], [], []
+    rows, y = [], []
     num = lambda r, k: float(r.get(k) or 0)  # noqa: E731
     for dot, insp in sorted(inspections.items()):
-        company = census.get(dot, {})
-        years = years_registered(company.get("add_date"))
-        if company.get("add_date", "") >= CUTOFF.strftime("%Y%m%d"):
-            continue  # registered after the cutoff: could not have been scored then
         crash = prior.get(dot, {})
         rows.append(
             feature_row(
@@ -71,13 +55,11 @@ def build_dataset():
                     "prior_crashes": num(crash, "crashes"),
                     "prior_fatalities": num(crash, "fatalities"),
                     "prior_injuries": num(crash, "injuries"),
-                    "years_registered": years,
                 }
             )
         )
         y.append(1 if dot in label else 0)
-        power_units.append(num(company, "power_units"))
-    return np.array(rows), np.array(y), np.array(power_units)
+    return np.array(rows), np.array(y)
 
 
 def evaluate(y, p) -> dict:
@@ -119,7 +101,7 @@ def auc_gain_interval(y, p_model, p_base, n=500):
 
 
 def main():
-    x, y, power_units = build_dataset()
+    x, y = build_dataset()
     index = np.arange(len(y))
     rest, te = train_test_split(index, test_size=0.2, random_state=SEED, stratify=y)
     tr, va = train_test_split(rest, test_size=0.25, random_state=SEED, stratify=y[rest])
@@ -135,7 +117,6 @@ def main():
         "logistic_inspections_and_prior_crashes": logistic(x[:, history_cols], y, tr, te),
     }
     strongest = baselines["logistic_inspections_and_prior_crashes"]
-    with_units = np.column_stack([x, power_units])
 
     result = {
         "carriers": int(len(y)),
@@ -149,9 +130,6 @@ def main():
         "lightgbm": evaluate(y[te], predicted),
         "baselines": {k: evaluate(y[te], v) for k, v in baselines.items()},
         "auc_gain_over_best_baseline_95ci": auc_gain_interval(y[te], predicted, strongest),
-        "ablation_with_current_power_units_not_shipped": evaluate(
-            y[te], boost(with_units, y, tr, va).predict(with_units[te])
-        ),
     }
     deciles = np.array_split(np.argsort(predicted, kind="stable"), 10)
     result["calibration_by_decile"] = [
