@@ -14,8 +14,7 @@ from public FMCSA data.**
 
 - **Carrier risk:** ROC AUC 0.771 on 9,716 held-out carriers, against 0.766 for a two-feature logistic
   regression. The model is barely better than that baseline.
-- **Email extraction:** 102/105 fields on 15 synthetic emails, after fixing bugs those emails exposed
-  (97/105 on the first run).
+- **Email extraction:** 102/105 fields on 15 synthetic emails, after fixing bugs those emails exposed (not a held-out number).
 
 ## What it does
 
@@ -107,9 +106,7 @@ track observed rates across deciles (see `calibration_by_decile` in
 On 15 **synthetic** emails (105 fields) in [`tests/eval_emails.json`](tests/eval_emails.json),
 written by the same author as the rules:
 
-- First run, rules not yet adjusted to these emails: **97/105 fields correct (92%)**. Recorded during
-  development; the pre-fix rules are not in the git history, so this cannot be reproduced.
-- After fixing bugs that run exposed: 102/105 (97%), reproduced by the test suite
+- After fixing bugs these emails exposed: 102/105 (97%), reproduced by the test suite
   (`uv run pytest -s`). This is no longer a held-out number.
 
 Treat both as optimistic. Real broker email is messier than anything here.
