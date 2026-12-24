@@ -1,14 +1,15 @@
 # LoadGuard
 
-**Turns a messy freight broker email into a checked load card, then estimates a carrier's crash risk
-from public FMCSA data.**
+**Paste a broker's load email, get a checked load ticket that shows what is missing before you book
+it, plus a crash-risk estimate for the carrier.**
 
-![Demo: email to load ticket, review board, carrier risk and measured results](docs/demo.gif)
+### [Open the live demo](https://ompatelz.github.io/loadguard/)
 
-[Watch the MP4](docs/demo.mp4) (72 s, synthetic emails and invented carriers)
+It runs in the browser with results recorded from the real app: synthetic emails and invented
+carriers. Reading your own email or scoring your own carrier needs the app running
+([Quickstart](#quickstart)).
 
-[![CI](https://github.com/ompatelz/loadguard/actions/workflows/ci.yml/badge.svg)](https://github.com/ompatelz/loadguard/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+![LoadGuard reading a synthetic broker email into a load ticket](docs/screenshot.png)
 
 ## Key results
 
@@ -16,6 +17,11 @@ from public FMCSA data.**
   regression. The model is barely better than that baseline.
 - **Email extraction:** 122/140 fields on 20 held-out **synthetic** emails, but only 10 of the 20 come out
   fully right. A person still has to check every ticket.
+
+[72-second video walkthrough](docs/demo.mp4)
+
+[![CI](https://github.com/ompatelz/loadguard/actions/workflows/ci.yml/badge.svg)](https://github.com/ompatelz/loadguard/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 ## What it does
 
@@ -25,8 +31,6 @@ Freight brokers get loads as messy emails, then have to decide which carrier to 
    conflicting values flagged, a reply drafted, and a review queue.
 2. **Carrier check.** An estimate of the chance a carrier has at least one reported crash in the
    next 12 months, trained on public US FMCSA data.
-
-![Screenshot with synthetic demo data](docs/screenshot.png)
 
 ## Architecture
 
@@ -145,6 +149,26 @@ console messages, CSP violations, sideways scrolling or [axe-core](https://githu
 violations. With axe-core 4.14.1 it reports none. axe leaves some text over drawings for a person to
 judge, and it is no substitute for testing with a screen reader, which has not been done. CI does not
 run this check. The top of the script says how to run it.
+
+## Page weight
+
+Measured on one Windows laptop against the local server in Edge, with the link throttled to
+1.6 Mbps and 150 ms latency:
+
+| | Before | After |
+| --- | --- | --- |
+| Transferred on first load (11 requests) | 110 KB | 78 KB |
+| Load event, two runs | 1.09 to 1.13 s | 0.95 to 0.98 s |
+
+The change is gzip responses and smaller font subsets. Server start time did not improve: loading
+LightGBM lazily only moved the wait to the first risk score, so it was not kept.
+
+## Static demo
+
+The [live demo](https://ompatelz.github.io/loadguard/) is rebuilt on every push by
+`scripts/build_demo.py`, which calls the real app for every result it shows. To build it yourself:
+`uv run python scripts/build_demo.py` writes `_site/`. Extraction and risk scores there are lookups;
+the review board runs in the browser tab.
 
 ## Data source and terms
 

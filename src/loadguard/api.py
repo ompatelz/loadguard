@@ -11,6 +11,7 @@ from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi import Path as PathParam
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, BeforeValidator, Field
@@ -93,6 +94,7 @@ def over_limit(client: str) -> bool:
 # The interactive docs pages load scripts from a CDN, so only the raw schema is served.
 app = FastAPI(title="LoadGuard", version="0.1.0", docs_url=None, redoc_url=None)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
+app.add_middleware(GZipMiddleware, minimum_size=1000)  # innermost: the others wrap it
 
 
 @app.middleware("http")

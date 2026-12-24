@@ -94,7 +94,7 @@ textarea { font:14px/1.65 ui-monospace,Consolas,monospace; resize:vertical; }
 /* load ticket: a paper card on the dark desk */
 .ticket { background:var(--paper); color:var(--paper-ink); border-radius:10px; padding:22px;
   color-scheme:light; }
-.ticket .empty, .ticket .note { color:var(--paper-muted); }
+.ticket .empty { color:var(--paper-muted); }
 .sign { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:6px 16px; background:var(--sign);
   color:#fff; border-radius:8px; border:3px solid #fff; box-shadow:0 0 0 3px var(--sign);
   margin:3px; padding:12px 16px; }
@@ -124,7 +124,6 @@ textarea { font:14px/1.65 ui-monospace,Consolas,monospace; resize:vertical; }
   animation:stamp .35s .5s both cubic-bezier(.2,1.6,.4,1); }
 .stamp.ok { color:var(--sign); }
 @keyframes stamp { from { opacity:0; transform:rotate(-2deg) scale(1.5); } }
-.ticket h3 { border-top:2px dashed var(--paper-line); padding-top:14px; }
 pre { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; background:#fff; border-radius:6px;
   padding:12px; font:13px/1.6 ui-monospace,Consolas,monospace; }
 .replybox pre { background:var(--bg); columns:2 320px; column-gap:40px; }
