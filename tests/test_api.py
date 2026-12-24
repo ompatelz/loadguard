@@ -19,6 +19,15 @@ def test_ui_health_and_metrics(client):
     assert 0.5 < client.get("/api/model").json()["lightgbm"]["roc_auc"] < 1
 
 
+def test_ui_assets_are_served_locally(client):
+    page = client.get("/").text
+    for name in ("app.css", "app.js"):
+        assert f"/static/{name}" in page
+        asset = client.get(f"/static/{name}").text
+        assert "https://" not in asset  # no third-party fonts, scripts or trackers
+    assert client.get("/static/fonts/barlow-latin-400-normal.woff2").status_code == 200
+
+
 def test_extract_validates_input(client):
     assert client.post("/api/extract", json=EMAIL).json()["fields"]["origin"] == "Dallas, TX"
     assert client.post("/api/extract", json={"text": ""}).status_code == 422

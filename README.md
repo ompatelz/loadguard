@@ -3,9 +3,9 @@
 **Turns a messy freight broker email into a checked load card, then estimates a carrier's crash risk
 from public FMCSA data.**
 
-![Demo: email to load card, carrier risk and review queue](docs/demo.gif)
+![Demo: email to load ticket, review board, carrier risk and measured results](docs/demo.gif)
 
-[Watch the MP4](docs/demo.mp4) (63 s, synthetic emails and invented carriers)
+[Watch the MP4](docs/demo.mp4) (69 s, synthetic emails and invented carriers)
 
 [![CI](https://github.com/ompatelz/loadguard/actions/workflows/ci.yml/badge.svg)](https://github.com/ompatelz/loadguard/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
@@ -31,7 +31,7 @@ Freight brokers get loads as messy emails, then have to decide which carrier to 
 
 ```mermaid
 flowchart LR
-  UI[Static HTML/JS] --> API[FastAPI]
+  UI[Static HTML/CSS/JS] --> API[FastAPI]
   API --> EX[Rules extractor]
   EX -. only if GROQ_API_KEY is set .-> LLM[Groq LLM fills gaps]
   API --> RISK[LightGBM model in process]
@@ -150,4 +150,5 @@ and aggregate metrics. The script requests only DOT numbers and counts, never na
 
 ## License
 
-MIT for the code. See [LICENSE](LICENSE).
+MIT for the code. See [LICENSE](LICENSE). The bundled Barlow fonts are under the SIL Open Font
+License: [OFL.txt](src/loadguard/static/fonts/OFL.txt).
