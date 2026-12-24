@@ -1,0 +1,93 @@
+{
+  "carriers": 48577,
+  "train": 29145,
+  "validation": 9716,
+  "test": 9716,
+  "test_positive_rate": 0.111,
+  "feature_window": "2023-12-23 to 2025-06-30 (prior crashes from 2022-07-01)",
+  "label_window": "2025-07-01 to 2026-06-30",
+  "trees": 229,
+  "lightgbm": {
+    "roc_auc": 0.7708,
+    "pr_auc": 0.438,
+    "brier": 0.07936,
+    "top_decile_precision": 0.4624,
+    "top_decile_recall": 0.4165
+  },
+  "baselines": {
+    "base_rate": {
+      "roc_auc": 0.5,
+      "pr_auc": 0.111,
+      "brier": 0.09864,
+      "top_decile_precision": 0.1102,
+      "top_decile_recall": 0.0993
+    },
+    "logistic_inspections_only": {
+      "roc_auc": 0.749,
+      "pr_auc": 0.3753,
+      "brier": 0.08347,
+      "top_decile_precision": 0.4284,
+      "top_decile_recall": 0.3859
+    },
+    "logistic_inspections_and_prior_crashes": {
+      "roc_auc": 0.7659,
+      "pr_auc": 0.4275,
+      "brier": 0.07998,
+      "top_decile_precision": 0.4542,
+      "top_decile_recall": 0.4091
+    }
+  },
+  "auc_gain_over_best_baseline_95ci": [
+    0.0003,
+    0.0096
+  ],
+  "ablation_with_current_power_units_not_shipped": {
+    "roc_auc": 0.7708,
+    "pr_auc": 0.438,
+    "brier": 0.07936,
+    "top_decile_precision": 0.4624,
+    "top_decile_recall": 0.4165
+  },
+  "calibration_by_decile": [
+    {
+      "predicted": 0.0341,
+      "observed": 0.034
+    },
+    {
+      "predicted": 0.0394,
+      "observed": 0.0463
+    },
+    {
+      "predicted": 0.0445,
+      "observed": 0.0391
+    },
+    {
+      "predicted": 0.0473,
+      "observed": 0.036
+    },
+    {
+      "predicted": 0.0571,
+      "observed": 0.0597
+    },
+    {
+      "predicted": 0.068,
+      "observed": 0.0669
+    },
+    {
+      "predicted": 0.0886,
+      "observed": 0.0844
+    },
+    {
+      "predicted": 0.1165,
+      "observed": 0.1236
+    },
+    {
+      "predicted": 0.1661,
+      "observed": 0.1576
+    },
+    {
+      "predicted": 0.4382,
+      "observed": 0.4624
+    }
+  ]
+}
