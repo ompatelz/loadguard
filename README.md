@@ -30,15 +30,7 @@ Freight brokers get loads as messy emails, then have to decide which carrier to 
 
 ## Architecture
 
-```mermaid
-flowchart LR
-  UI[Static HTML/CSS/JS] --> API[FastAPI]
-  API --> EX[Rules extractor]
-  EX -. only if GROQ_API_KEY is set .-> LLM[Groq LLM fills gaps]
-  API --> RISK[LightGBM model in process]
-  API --> Q[(SQLite review queue)]
-  FMCSA[data.transportation.gov] --> FETCH[fetch_data.py] --> TRAIN[train.py] --> RISK
-```
+![LoadGuard architecture: the static web page calls FastAPI, which uses a rules extractor, a LightGBM risk model and a SQLite review queue. A Groq language model fills gaps only if GROQ_API_KEY is set. Offline, fetch_data.py pulls FMCSA data and train.py builds the model.](docs/architecture.svg)
 
 ## Quickstart
 
