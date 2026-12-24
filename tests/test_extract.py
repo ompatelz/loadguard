@@ -152,3 +152,30 @@ def test_lookalike_letters_do_not_crash():
 
 def test_reference_numbers_and_sizes_are_not_dates():
     assert card("Load #12/26, tarps 4/8 ft")["fields"]["pickup_date"] is None
+
+
+def dates(text):
+    fields = card(text)["fields"]
+    return fields["pickup_date"], fields["delivery_date"]
+
+
+def test_a_dashed_pair_after_a_lane_is_pickup_then_delivery():
+    both = ("2026-12-28", "2026-12-29")
+    assert dates("Dallas, TX to Reno, NV 12/28 - 12/29") == both
+    assert dates("Dallas, TX - Reno, NV\n12/28-12/29") == both
+    # A labelled pair is a window for that one stop, not two stops.
+    assert dates("Dallas, TX to Reno, NV, pickup 12/28 - 12/29") == ("2026-12-28", None)
+    assert dates("PU Dallas, TX\nDEL Reno, NV 12/28 - 12/29") == (None, "2026-12-28")
+    assert dates("12/28 - 12/29")[1] is None  # no lane: too little to go on
+
+
+def test_a_date_line_belongs_to_the_stop_above_it():
+    text = "PU: Dallas, TX\nDate: 12/26\nDEL: Reno, NV\nDate: 12/28"
+    assert dates(text) == ("2026-12-26", "2026-12-28")
+    assert dates("Date: 12/22\nPU Dallas, TX 12/26") == ("2026-12-26", None)
+    assert dates("PU: Dallas, TX\nDEL: Reno, NV\nDate: 12/26") == ("2026-12-26", None)
+    assert dates("Dallas, TX to Reno, NV\nDate: 12/26")[0] == "2026-12-26"
+
+
+def test_an_absurd_metric_weight_is_dropped_not_a_crash():
+    assert card("9" * 400 + " kg")["fields"]["weight_lbs"] is None

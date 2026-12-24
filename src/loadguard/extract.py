@@ -99,6 +99,8 @@ DATE = re.compile(
     r"mon|tues?|wed|thu(?:rs?)?|fri)\b)",
     re.I,
 )
+DATE_LINE = re.compile(r"\W*(?:date|appt|appointment)\b", re.I)  # "Date: 1/6" under a stop
+DASH = re.compile(r"[ \t]*[-–—][ \t]*")
 # "1/5 pickup, 1/6 delivery": the cue follows its date. Trusted only when both sides do.
 _DAY = r"(\d{1,2}/\d{1,2}|mon|tue|wed|thu|fri)"
 POSTFIX = re.compile(
@@ -215,8 +217,12 @@ def extract_rules(text: str, today: date | None = None) -> dict[str, list]:
     unassigned_places: list[str] = []
     unassigned_dates: list[str] = []
     pending: str | None = None  # "Pickup:" on its own line applies to the next one
+    stop: str | None = None  # role of the last labelled place
     text = STATE_NAME.sub(lambda m: f", {_STATE_NAMES[m[1].lower()]}", text)
-    for line in text.splitlines():
+    lines = text.splitlines()
+    # One "Date:" line may be the whole load's ship date; a second shows each stop has its own.
+    dated_stops = sum(bool(DATE_LINE.match(line)) for line in lines) > 1
+    for line in lines:
         if postfix := POSTFIX.search(line):
             for field, group in (("pickup_date", 1), ("delivery_date", 2)):
                 word = postfix[group]
@@ -232,7 +238,25 @@ def extract_rules(text: str, today: date | None = None) -> dict[str, list]:
             if role is None and following and _role(cues, following) == "destination":
                 role = "origin"
             add(role, place) if role else unassigned_places.append(place)
-        for m in dates:
+        if places:
+            # Only a single-stop line ("PU: Dallas, TX") owns a "Date:" line below it, not a lane.
+            headed = not cues or not line[: cues[0][0]].strip(" \t*-•>")
+            stop = (_role(cues, places[0][0]) or pending) if len(places) == 1 and headed else None
+        if dated_stops and not (cues or places) and DATE_LINE.match(line):
+            pending = pending or stop
+        # "Dallas, TX to Reno, NV 12/28 - 12/29": after a whole lane with no other label, a dashed
+        # pair is pickup then delivery. With a label ("pickup 12/28 - 12/29") it is one window.
+        lane_range = (
+            len(dates) == 2
+            and not pending
+            and len(places or found["origin"] + found["destination"] + unassigned_places) > 1
+            and DASH.fullmatch(line, dates[0].end(), dates[1].start())
+            and not _cues(line[places[-1][0] if places else 0 :])
+        )
+        if lane_range:
+            for field, m in zip(("pickup_date", "delivery_date"), dates, strict=True):
+                add(field, _parse_date(m, today))
+        for m in [] if lane_range else dates:
             role = _role(cues, m.start()) or pending
             # "Gary, IN -> Nashville, TN tomorrow": the arrow is about the lane, not the date.
             if (
@@ -272,9 +296,9 @@ def extract_rules(text: str, today: date | None = None) -> dict[str, list]:
         else:
             value = _number(m["a"] or m["b"], None, m["ak"] or m["bk"])
             if (m["au"] or m["bu"] or "").lower().startswith("kg"):
-                value = round(value * 2.20462)
+                value *= 2.20462
         if 100 <= value <= 200_000:
-            add("weight_lbs", int(value))
+            add("weight_lbs", round(value) if m["au"] or m["bu"] else int(value))
     for m in RATE.finditer(text):
         if NOT_A_RATE.match(text, m.end()):
             continue

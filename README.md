@@ -118,6 +118,8 @@ exactly, including "absent" when the email does not say.
 - [Held-out set](tests/heldout_emails.json): committed, and scored at **109/140** (5/20 emails fully
   right), before the rules were changed. Its per-email results were never printed or used. The total
   was printed on each scoring run.
+- One later rule change first lowered that total. The rule (which "Date:" lines belong to a delivery)
+  was rethought and narrowed because of it, so the total has had that much influence on the rules.
 - **The held-out score is still optimistic.** The same author wrote the rules and both sets, and had
   read the rules before writing the held-out emails and knew those emails while adding development
   emails in similar styles. It measures new wording more than new styles.
@@ -128,7 +130,11 @@ Reproduce with `uv run python scripts/eval_extraction.py`. It also writes the nu
 shows, and the tests fail if the page, the README and a fresh run disagree. Real broker email is
 messier than anything here.
 
-## Security of the public demo
+## Security
+
+The public demo is static files on GitHub Pages: pasted email stays in the browser, and the only
+protection GitHub lets the page add is a Content Security Policy `<meta>` tag naming no third party.
+The rest of this section is about the app server.
 
 - Every response carries a Content Security Policy that allows only the app's own files, plus
   `nosniff`, frame, referrer, permissions, cross-origin and HSTS headers. No third-party requests.
@@ -218,7 +224,7 @@ and aggregate metrics. The script requests only DOT numbers and counts, never na
   The year of a date without one is guessed. Unlabelled places are assigned by order.
 - The LLM path is tested only with a stubbed response, never against the real Groq API. Turning it
   on sends the email text to Groq.
-- The review queue has no login (see [Security](#security-of-the-public-demo)) and is lost on a free
+- The review queue has no login (see [Security](#security)) and is lost on a free
   host restart.
 
 ## License

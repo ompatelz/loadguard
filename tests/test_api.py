@@ -130,6 +130,12 @@ def test_served_extraction_numbers_are_measured_and_match_the_readme(client, mon
             f"| {s['emails_fully_correct']}/{s['emails']} |"
         )
         assert row in readme
+    held = measured["held_out"]
+    bullet = (
+        f"{held['correct']}/{held['fields']} fields on {held['emails']} held-out **synthetic** "
+        f"emails, but only {held['emails_fully_correct']} of the {held['emails']}"
+    )
+    assert bullet in " ".join(readme.split())
     # The UI reads the figures from the API; none may be typed into the page.
     page = client.get("/").text + client.get("/static/app.js").text
     for s in measured.values():
