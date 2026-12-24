@@ -62,7 +62,8 @@ WEIGHT = re.compile(
 )
 RATE = re.compile(
     r"(?:\$[ \t]?(\d{1,3}(?:,\d{3})+|\d+)(\.\d{1,2})?(k\b)?"
-    r"|\b(?:rate|pay(?:ing|s)?|offering)\b[ \t:]*(?:is[ \t]+)?(\d{1,3}(?:,\d{3})+|\d{3,})(\.\d{1,2})?(k\b)?)"
+    r"|\b(?:rate|pay(?:ing|s)?|offering)\b[ \t:]*(?:is[ \t]+)?"
+    r"(\d{1,3}(?:,\d{3})+|\d{3,})(\.\d{1,2})?(k\b)?)"
     r"(?P<per>[ \t]*(?:/|per[ \t]+)(?:mi(?:le)?|loaded mile)\b|[ \t]*rpm\b)?",
     re.I,
 )
@@ -72,6 +73,7 @@ def _number(text: str, decimals: str | None, k: str | None) -> float:
     return float(text.replace(",", "") + (decimals or "")) * (1000 if k else 1)
 
 
+DELIVERY_WORD = re.compile(r"deliv|drop|\bdel\b", re.I)
 NOT_CITY = re.compile(r"^(?:(?:Reefer|Flatbed|Van|Dry|Hotshot|Load|Lane)[ \t]+)+", re.I)
 
 
