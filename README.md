@@ -1,16 +1,32 @@
 # LoadGuard
 
+**Turns a messy freight broker email into a checked load card, then estimates a carrier's crash risk
+from public FMCSA data.**
+
+![Demo: email to load card, carrier risk and review queue](docs/demo.gif)
+
+[Watch the MP4](docs/demo.mp4) (63 s, synthetic emails and invented carriers)
+
 [![CI](https://github.com/ompatelz/loadguard/actions/workflows/ci.yml/badge.svg)](https://github.com/ompatelz/loadguard/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
+## Key results
+
+- **Carrier risk:** ROC AUC 0.771 on 9,716 held-out carriers, against 0.766 for a two-feature logistic
+  regression. The model is barely better than that baseline.
+- **Email extraction:** 102/105 fields on 15 synthetic emails, after fixing bugs those emails exposed
+  (97/105 on the first run).
+
+## What it does
 
 Freight brokers get loads as messy emails, then have to decide which carrier to hand them to.
-LoadGuard does two things:
 
 1. **Email to load card.** Origin, destination, dates, equipment, weight and rate, with missing or
    conflicting values flagged, a reply drafted, and a review queue.
 2. **Carrier check.** An estimate of the chance a carrier has at least one reported crash in the
    next 12 months, trained on public US FMCSA data.
 
-![Screenshot with synthetic demo data](docs/screenshot.jpg)
+![Screenshot with synthetic demo data](docs/screenshot.png)
 
 ## Architecture
 
@@ -78,7 +94,7 @@ crash between 1 July 2025 and 30 June 2026?
 | Always predict the average | 0.500 | 0.111 | 0.0986 | 11.0% |
 | Logistic: inspection count only | 0.749 | 0.375 | 0.0835 | 42.8% |
 | Logistic: inspections + prior crashes | 0.766 | 0.428 | 0.0800 | 45.4% |
-| **LightGBM, 10 features (shipped)** | **0.771** | **0.438** | **0.0794** | **46.2%** |
+| **LightGBM, 9 features (shipped)** | **0.771** | **0.438** | **0.0794** | **46.2%** |
 
 **The honest reading:** the model is barely better than the two-feature logistic regression. The
 ROC AUC gain is about 0.005 (bootstrap 95% interval 0.0003 to 0.0096). Most of the usable signal is
@@ -91,8 +107,10 @@ track observed rates across deciles (see `calibration_by_decile` in
 On 15 **synthetic** emails (105 fields) in [`tests/eval_emails.json`](tests/eval_emails.json),
 written by the same author as the rules:
 
-- First run, rules not yet adjusted to these emails: **97/105 fields correct (92%)**.
-- After fixing bugs that run exposed: 102/105 (97%). This is no longer a held-out number.
+- First run, rules not yet adjusted to these emails: **97/105 fields correct (92%)**. Recorded during
+  development; the pre-fix rules are not in the git history, so this cannot be reproduced.
+- After fixing bugs that run exposed: 102/105 (97%), reproduced by the test suite
+  (`uv run pytest -s`). This is no longer a held-out number.
 
 Treat both as optimistic. Real broker email is messier than anything here.
 
@@ -129,7 +147,9 @@ and aggregate metrics. The script requests only DOT numbers and counts, never na
   The year of a date without one is guessed. Unlabelled places are assigned by order.
 - The LLM path is tested only with a stubbed response, never against the real Groq API. Turning it
   on sends the email text to Groq.
-- The review queue has no login, keeps the newest 200 entries, and is lost on a free host restart.
+- The review queue has no login. A browser cookie keeps visitors from seeing or changing each other's
+  entries, which is not authentication. The newest 200 entries are kept across all visitors, and the
+  queue is lost on a free host restart. There is no rate limiting.
 
 ## License
 

@@ -54,3 +54,25 @@ def test_review_queue(client, monkeypatch):
     assert client.get("/api/queue").json()[0]["status"] == "approved"
     assert client.post("/api/queue/999", json={"status": "approved"}).status_code == 404
     assert client.post(f"/api/queue/{ids[-1]}", json={"status": "x"}).status_code == 422
+
+
+def test_hostile_input_is_rejected_or_handled(client):
+    huge_rate = {"text": "Pickup: Dallas, TX $" + "9" * 400}
+    assert client.post("/api/queue", json=huge_rate).status_code == 201
+    assert client.get("/api/queue").json()[0]["fields"]["rate"] is None
+    headers = {"content-type": "application/json"}
+    lone_surrogate = client.post("/api/queue", content=r'{"text": "\ud800 to"}', headers=headers)
+    assert lone_surrogate.status_code == 201
+    too_big = client.post("/api/extract", content=b"x" * 200_000, headers=headers)
+    assert too_big.status_code == 413
+    unsized = client.post("/api/extract", content=iter([b"{}"]), headers=headers)
+    assert unsized.status_code == 411
+    assert client.post("/api/queue/" + "9" * 30, json={"status": "approved"}).status_code == 422
+
+
+def test_review_queue_is_private_to_each_visitor(client):
+    load_id = client.post("/api/queue", json=EMAIL).json()["id"]
+    other = TestClient(api.app)
+    assert other.get("/api/queue").json() == []
+    assert other.post(f"/api/queue/{load_id}", json={"status": "rejected"}).status_code == 404
+    assert client.get("/api/queue").json()[0]["status"] == "pending"

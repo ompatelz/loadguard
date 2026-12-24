@@ -1,4 +1,5 @@
 import json
+import time
 from datetime import date
 from pathlib import Path
 
@@ -83,3 +84,14 @@ def test_eval_set_accuracy_does_not_regress(monkeypatch):
     correct, total = score_eval()
     print(f"eval: {correct}/{total}")
     assert correct / total >= 0.8
+
+
+def test_pathological_text_is_fast():
+    start = time.perf_counter()
+    card("A." * 5000)
+    assert time.perf_counter() - start < 1.5
+
+
+def test_shorthand_cues_are_not_part_of_the_city():
+    fields = card("PU Dallas, TX 1/6\nDEL Del Rio, TX 1/8")["fields"]
+    assert (fields["origin"], fields["destination"]) == ("Dallas, TX", "Del Rio, TX")

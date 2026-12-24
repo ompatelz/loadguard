@@ -21,7 +21,11 @@ STATES = set(
     "AL AK AZ AR CA CO CT DE FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM "
     "NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY DC AB BC MB ON QC SK".split()
 )
-_WORD = r"(?:(?!(?:From|To|Pickup|Pick|Deliver|Delivery|Drop|Load|Origin|Dest)\b)[A-Z][A-Za-z.'-]*)"
+# Bounded length: an unbounded word makes "A.A.A..." take seconds to scan.
+_CUE_WORDS = (
+    "From|To|Pickup|Pick|Deliver|Delivery|Drop|Load|Origin|Dest|PU|DEL(?![ \\t]+(?:Rio|RIO))"
+)
+_WORD = rf"(?:(?!(?:{_CUE_WORDS})\b)[A-Z][A-Za-z.'-]{{0,30}})"
 CITY_ST = re.compile(rf"\b({_WORD}(?:[ \t]+{_WORD}){{0,2}}),?[ \t]+([A-Z]{{2}})\b")
 
 ORIGIN_CUE = re.compile(
@@ -183,7 +187,7 @@ def extract_rules(text: str, today: date | None = None) -> dict[str, list]:
         num, dec, k = (m[1], m[2], m[3]) if m[1] else (m[4], m[5], m[6])
         value = _number(num, dec, k)
         per_mile = bool(m["per"]) or value < 20
-        if per_mile or value >= 100:
+        if (per_mile or value >= 100) and value <= 1_000_000:
             add("rate", {"amount": value, "type": "per_mile" if per_mile else "flat"})
     return found
 
@@ -231,7 +235,7 @@ def build_card(text: str, today: date | None = None) -> dict:
                 if fields[name] is None and isinstance(value, kind) and len(str(value)) <= 60:
                     fields[name] = value
                     llm_filled.append(name)
-        except (OSError, ValueError, KeyError, AttributeError):
+        except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError):
             pass  # the LLM is optional; rules output stands
 
     flags = []
