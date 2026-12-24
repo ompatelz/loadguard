@@ -125,3 +125,21 @@ def test_pathological_text_is_fast():
 def test_shorthand_cues_are_not_part_of_the_city():
     fields = card("PU Dallas, TX 1/6\nDEL Del Rio, TX 1/8")["fields"]
     assert (fields["origin"], fields["destination"]) == ("Dallas, TX", "Del Rio, TX")
+
+
+def test_hourly_charges_are_not_the_rate():
+    result = card("Rate $900. Detention $15/hr after 2 hrs, layover $250 per day")
+    assert result["fields"]["rate"] == {"amount": 900.0, "type": "flat"}
+    assert ("rate", "conflict") not in kinds(result)
+
+
+def test_a_sentence_end_is_not_part_of_the_city():
+    fields = card("Pickup Monday, deliver Wednesday.\nSt. Louis, MO to Ft. Worth, TX")["fields"]
+    assert (fields["origin"], fields["destination"]) == ("St. Louis, MO", "Ft. Worth, TX")
+    assert (fields["pickup_date"], fields["delivery_date"]) == ("2026-12-28", "2026-12-30")
+    assert card("Thanks Bob. Reno, NV to Elko, NV")["fields"]["origin"] == "Reno, NV"
+
+
+def test_a_pickup_day_after_the_lane_is_not_the_delivery_day():
+    fields = card("pu chicago il to dallas tx thursday, deliver saturday")["fields"]
+    assert (fields["pickup_date"], fields["delivery_date"]) == ("2026-12-31", "2027-01-02")

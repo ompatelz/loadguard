@@ -25,7 +25,10 @@ STATES = set(
 _CUE_WORDS = (
     "From|To|Pickup|Pick|Deliver|Delivery|Drop|Load|Origin|Dest|PU|DEL(?![ \\t]+(?:Rio|RIO))"
 )
-_WORD = rf"(?:(?!(?:{_CUE_WORDS})\b)[A-Z][A-Za-z.'-]{{0,30}})"
+# A period only belongs to the place after St/Ft/Mt/Pt/Ste; elsewhere it ends a sentence.
+_WORD = (
+    rf"(?:(?!(?:{_CUE_WORDS})\b)(?:(?:St|Ste|Ft|Mt|Pt|ST|STE|FT|MT|PT)\.|[A-Z][A-Za-z'-]{{0,30}}))"
+)
 CITY_ST = re.compile(rf"\b({_WORD}(?:[ \t]+{_WORD}){{0,2}}),?[ \t]+([A-Z]{{2}})\b")
 
 _STATE_NAMES = dict(
@@ -124,6 +127,8 @@ def _number(text: str, decimals: str | None, k: str | None) -> float:
     return float(text.replace(",", "") + (decimals or "")) * (1000 if k else 1)
 
 
+# Hourly, daily and per-stop charges (detention, layover) are not the load rate.
+NOT_A_RATE = re.compile(r"[ \t]*(?:/|per[ \t]+|an?[ \t]+)(?:hr|hour|day|stop|pallet)s?\b", re.I)
 DELIVERY_WORD = re.compile(r"deliv|drop|\bdel\b", re.I)
 NOT_CITY = re.compile(r"^(?:(?:Reefer|Flatbed|Van|Dry|Hotshot|Load|Lane)[ \t]+)+", re.I)
 
@@ -188,6 +193,14 @@ def _parse_date(m: re.Match, today: date) -> str | None:
         return None
 
 
+def _base_day(m: re.Match, field: str, pickups: list, today: date) -> date:
+    """ "Pickup Monday, deliver Wednesday" means the Wednesday after that Monday."""
+    weekday = (m["rel"] or "")[:3].lower() in {name[:3] for name in WEEKDAYS}
+    if field == "delivery_date" and weekday and pickups:
+        return date.fromisoformat(pickups[0]) - timedelta(1)
+    return today
+
+
 def extract_rules(text: str, today: date | None = None) -> dict[str, list]:
     """Return every distinct candidate per field; more than one candidate is a conflict."""
     today = today or date.today()
@@ -205,7 +218,8 @@ def extract_rules(text: str, today: date | None = None) -> dict[str, list]:
         if postfix := POSTFIX.search(line):
             for field, group in (("pickup_date", 1), ("delivery_date", 2)):
                 word = postfix[group]
-                add(field, _parse_date(DATE.match(word), today))
+                m = DATE.match(word)
+                add(field, _parse_date(m, _base_day(m, field, found["pickup_date"], today)))
             line = line[: postfix.start()] + line[postfix.end() :]
         cues = _cues(line)
         places, dates = _places(line), list(DATE.finditer(line))
@@ -222,12 +236,16 @@ def extract_rules(text: str, today: date | None = None) -> dict[str, list]:
             if (
                 role == "destination"
                 and (m["rel"] or len(places) > 1)
-                and not DELIVERY_WORD.search(line)
+                and not DELIVERY_WORD.search(line[: m.start()])
+                and not DELIVERY_WORD.match(line[m.end() :].lstrip())
             ):
                 role = "origin"
-            value = _parse_date(m, today)
+            field = "pickup_date" if role == "origin" else "delivery_date"
+            value = _parse_date(
+                m, _base_day(m, field, found["pickup_date"], today) if role else today
+            )
             if role:
-                add("pickup_date" if role == "origin" else "delivery_date", value)
+                add(field, value)
             elif value:
                 unassigned_dates.append(value)
         if places or dates:
@@ -256,6 +274,8 @@ def extract_rules(text: str, today: date | None = None) -> dict[str, list]:
         if 100 <= value <= 200_000:
             add("weight_lbs", int(value))
     for m in RATE.finditer(text):
+        if NOT_A_RATE.match(text, m.end()):
+            continue
         num, dec, k = next(
             g for g in (m.group(1, 2, 3), m.group(4, 5, 6), m.group(7, 8, 9)) if g[0]
         )

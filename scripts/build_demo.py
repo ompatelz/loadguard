@@ -1,14 +1,19 @@
 """Build the static GitHub Pages demo into _site/ (or the folder given as the first argument).
 
-Every result in it comes from calling the real app here, at build time. Nothing is typed by hand.
+Recorded results come from calling the real app here, at build time. Nothing is typed by hand.
+A visitor's own email is read in their browser by the same extract.py, run in Pyodide, whose files
+are downloaded here (checked against pinned hashes) and served from the demo's own site.
 """
 
+import base64
+import hashlib
 import json
 import os
 import re
 import runpy
 import shutil
 import sys
+import urllib.request
 from datetime import date
 from functools import partial
 from pathlib import Path
@@ -20,17 +25,43 @@ from loadguard.extract import FIELDS
 
 ROOT = Path(__file__).parent.parent
 REPO = "https://github.com/ompatelz/loadguard"
-# The pages' own files only. connect-src 'none': the demo never sends anything anywhere.
+# Own site only. 'wasm-unsafe-eval' and connect-src 'self' are there for Pyodide.
 CSP = (
-    "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; "
-    "img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'"
+    "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; font-src 'self'; "
+    "img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'"
 )
+PYODIDE = "314.0.8"
+PYODIDE_FILES = {  # base64 SHA-256, as listed by data.jsdelivr.com for this version
+    "pyodide.mjs": "G7jMFPlAWqp81OAMEu3QqFOd6cwCZhjW7lqWY/Nn3HA=",
+    "pyodide.asm.mjs": "IlFLi+aYDiigLIsdY4fOjf5mb8Tt+NVHz/Xc4p/02XI=",
+    "pyodide.asm.wasm": "4U1JzsqbSg4nTqkY86iY3i04gLblVzps/hoiZ+zHAyk=",
+    "python_stdlib.zip": "K9M5ShRb+75bvJ2darkTaru5hsb+9sFCs6KWIieqXCg=",
+    "pyodide-lock.json": "XcL8EZEIvBSMdFfchudnW1yH4cr9QgucNMHq73s2wBA=",
+}
 
 
 def replace(text: str, old: str, new: str) -> str:
     if old not in text:
         raise SystemExit(f"build_demo: {old!r} is no longer in the page")
     return text.replace(old, new)
+
+
+def download(url: str) -> bytes:
+    with urllib.request.urlopen(url, timeout=60) as response:
+        return response.read()
+
+
+def add_pyodide(out: Path, fetch=download) -> None:
+    out.mkdir(parents=True, exist_ok=True)
+    for name, expected in PYODIDE_FILES.items():
+        data = fetch(f"https://cdn.jsdelivr.net/npm/pyodide@{PYODIDE}/{name}")
+        if base64.b64encode(hashlib.sha256(data).digest()).decode() != expected:
+            raise SystemExit(f"build_demo: {name} does not match its pinned hash")
+        (out / name).write_bytes(data)
+    (out / "NOTICE.txt").write_text(
+        f"Pyodide {PYODIDE}, unmodified, MPL-2.0: https://github.com/pyodide/pyodide\n",
+        encoding="utf-8",
+    )
 
 
 def record() -> dict:
@@ -92,7 +123,7 @@ def record() -> dict:
             os.environ["GROQ_API_KEY"] = groq
 
 
-def build(out: Path) -> None:
+def build(out: Path, runtime: bool = True) -> None:
     data = record()
     shutil.rmtree(out, ignore_errors=True)
     shutil.copytree(api.STATIC, out)
@@ -100,6 +131,9 @@ def build(out: Path) -> None:
     def write(name, text):
         (out / name).write_text(text, encoding="utf-8", newline="\n")
 
+    if runtime:
+        add_pyodide(out / "pyodide")
+    shutil.copyfile(ROOT / "src" / "loadguard" / "extract.py", out / "extract.py")
     page = (api.STATIC / "index.html").read_text(encoding="utf-8")
     page = replace(page, '"/static/', '"')
     page = replace(
@@ -107,19 +141,33 @@ def build(out: Path) -> None:
         '<meta charset="utf-8">',
         f'<meta charset="utf-8">\n<meta http-equiv="Content-Security-Policy" content="{CSP}">',
     )
+    skip = '<a class="skip" href="#s-email">Skip to the dispatch desk</a>'
     page = replace(
         page,
-        "<body>",
-        f'<body>\n<p class="demo-banner"><strong>Static demo.</strong> Results were recorded from '
-        f"the real app on {data['built']}, reading emails as if today were {data['read_as']}. "
-        f'<a href="{REPO}">Code and how to run it</a></p>',
+        skip,
+        f'{skip}\n<aside class="demo-banner" aria-label="About this demo">'
+        "<strong>Static demo.</strong> "
+        f'<a href="#s-email">Paste your own email</a> and the real Python code reads it in your '
+        f"browser. Sample results and risk scores were recorded on {data['built']} (samples read "
+        f'as if today were {data["read_as"]}). <a href="{REPO}">Code and how to run it</a></aside>',
     )
     page = replace(
         page,
         '<script src="app.js" defer></script>',
         '<script src="demo.js" defer></script>\n<script src="app.js" defer></script>',
     )
+    page = replace(
+        page, "synthetic emails and invented carriers", "synthetic samples, invented carriers"
+    )
     write("index.html", page)
+    app = (api.STATIC / "app.js").read_text(encoding="utf-8")
+    limit = "The review board has no login; "
+    app = replace(
+        app,
+        limit + "a browser cookie only keeps visitors apart.",
+        "In this demo the review board lives in this tab; the app version has no login.",
+    )
+    write("app.js", app)
     demo_css = (ROOT / "demo" / "demo.css").read_text(encoding="utf-8")
     write("app.css", (api.STATIC / "app.css").read_text(encoding="utf-8") + demo_css)
     script = (ROOT / "demo" / "demo.js").read_text(encoding="utf-8")

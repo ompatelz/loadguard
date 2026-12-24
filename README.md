@@ -5,8 +5,9 @@ it, plus a crash-risk estimate for the carrier.**
 
 ### [Open the live demo](https://ompatelz.github.io/loadguard/)
 
-It runs in the browser with results recorded from the real app: synthetic emails and invented
-carriers. Reading your own email or scoring your own carrier needs the app running
+**Paste your own broker email:** the project's `extract.py` reads it in your browser (Python via
+Pyodide) and the text is not sent anywhere. The sample tickets and the risk scores are recorded from
+the real app; carriers are invented. Scoring your own carrier needs the app running
 ([Quickstart](#quickstart)).
 
 ![LoadGuard reading a synthetic broker email into a load ticket](docs/screenshot.png)
@@ -166,9 +167,23 @@ LightGBM lazily only moved the wait to the first risk score, so it was not kept.
 ## Static demo
 
 The [live demo](https://ompatelz.github.io/loadguard/) is rebuilt on every push by
-`scripts/build_demo.py`, which calls the real app for every result it shows. To build it yourself:
-`uv run python scripts/build_demo.py` writes `_site/`. Extraction and risk scores there are lookups;
-the review board runs in the browser tab.
+`scripts/build_demo.py`. There is no server behind it:
+
+- **Recorded:** the sample tickets and the carrier risk scores, produced by calling the real app at
+  build time.
+- **Live:** any email you type, paste or edit is read by `src/loadguard/extract.py`, copied unchanged
+  into the site and run in [Pyodide](https://pyodide.org) 314.0.8. Python is downloaded only when
+  you first ask for this. Dates such as "Thursday" are read relative to your own date. The optional
+  LLM gap-filler is never used.
+- **Privacy:** the Pyodide files are downloaded at build time, checked against pinned SHA-256 hashes
+  and served from the demo's own site. The page's Content Security Policy names no third party
+  (`'wasm-unsafe-eval'` and `connect-src 'self'` are what Pyodide needs), and the demo code sends no
+  request containing your text.
+- The review board runs in the browser tab and is cleared on reload.
+
+To build it yourself: `uv run python scripts/build_demo.py` writes `_site/` (needs network access for
+Pyodide). Serve that folder over HTTP. `scripts/browser_check.py` also works against it: it reads its
+own email, checks that no request leaves the site, then reads another with the network off.
 
 ## Data source and terms
 

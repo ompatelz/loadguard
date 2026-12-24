@@ -1,7 +1,10 @@
 """Drive the running app in Edge: console errors, CSP violations and axe-core, two widths.
 
 npm pack axe-core && tar -xzf axe-core-*.tgz          # anywhere outside the repo
-uv run --with playwright python scripts/browser_check.py <path to>/package/axe.min.js
+uv run --with playwright python scripts/browser_check.py <path to>/package/axe.min.js [url]
+
+Works against the app and against the static demo, where it also pastes its own email and checks
+that reading it in Pyodide sends nothing: the second read happens with the network off.
 """
 
 import sys
@@ -26,6 +29,31 @@ def audit(page, label):
     print(f"{label}: axe {result['testEngine']['version']}, {len(result['passes'])} rules passed")
 
 
+def own_email(page, width):
+    requests = []
+    page.on("request", lambda r: requests.append(r.url + (r.post_data or "")))
+    page.fill("#email", "PU Boise, ID 1/9\nDEL Elko, NV 1/10\nflatbed 30k, rate $900")
+    page.click("#extract")
+    page.wait_for_selector("#card .sign", timeout=60_000)
+    origin = URL.rstrip("/")
+    if foreign := [u for u in requests if not u.startswith(origin)]:
+        problems.append(f"{width}px: requests left the site: {foreign}")
+    if any("Boise" in u for u in requests):
+        problems.append(f"{width}px: the email text was in a request")
+    page.context.set_offline(True)
+    page.fill("#email", "PU Ames, IA 1/9\nDEL Gary, IN 1/10\nreefer, rate $700")
+    page.click("#extract")
+    page.wait_for_selector("#card .sign strong:text('Ames, IA')")
+    card = page.inner_text("#card")
+    if "Live: extract.py" not in card or "$700 flat" not in card:
+        problems.append(f"{width}px: live ticket is wrong: {card}")
+    page.click("#save")
+    page.wait_for_selector(".load >> text=Ames, IA")
+    page.context.set_offline(False)
+    print(f"{width}px: own email read live, {len(requests)} same-site requests, then offline")
+    audit(page, f"{width}px own email")
+
+
 with sync_playwright() as p:
     browser = p.chromium.launch(channel="msedge")
     for width, height in ((1280, 900), (375, 812)):
@@ -39,12 +67,16 @@ with sync_playwright() as p:
         page.goto(URL, wait_until="networkidle")
         page.wait_for_selector("#results table")
         audit(page, f"{width}px on load")
+        demo = page.locator(".demo-banner").count() > 0
+        if demo:
+            own_email(page, width)
         page.click("#try")
         page.click("#save")
         page.wait_for_selector(".load")
         page.click("text=Approve")
         page.wait_for_selector(".approved .load")
-        page.fill("#fields input[name=states]", "3")
+        if not demo:  # the demo's counts are read-only
+            page.fill("#fields input[name=states]", "3")
         audit(page, f"{width}px after use")
         overflow = page.evaluate("document.documentElement.scrollWidth - innerWidth")
         if overflow > 0:

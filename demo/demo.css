@@ -1,6 +1,7 @@
 
 /* static demo only (appended by scripts/build_demo.py) */
 [hidden] { display:none !important; }
+.demo-banner a { color:inherit; }
 .demo-banner { margin:0; padding:8px 16px; text-align:center; background:var(--signal);
   color:var(--on-signal); font-size:15px; }
 #pick { margin-bottom:6px; }

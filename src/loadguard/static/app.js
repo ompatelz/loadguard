@@ -80,10 +80,23 @@ function renderCard(card) {
   if (!n) flags.append(el("li", "No missing or conflicting fields.", "ok"));
   $("card").replaceChildren(sign, laneRoad(), fields,
     el("p", n ? `${n} to confirm` : "Complete", n ? "stamp" : "stamp ok"), flags);
+  if (card.source) $("card").prepend(el("p", card.source, "note"));  // set by the static demo
   $("reply").textContent = card.reply;
 }
-const extract = () => call("/api/extract", { text:$("email").value })
-  .then(renderCard).catch(fail("card"));
+// A shown ticket must always belong to the email on screen: edits clear it, late answers are dropped.
+let latest = 0;
+function stale(message) {
+  latest++;
+  $("card").replaceChildren(el("p", message, "empty"));
+  $("reply").textContent = "";
+}
+function extract() {
+  stale("Reading the email.");
+  const mine = latest;
+  return call("/api/extract", { text:$("email").value })
+    .then(card => mine === latest && renderCard(card))
+    .catch(e => mine === latest && stale(e.message));
+}
 
 /* review board */
 async function loadQueue() {
@@ -256,7 +269,9 @@ function drive() {
   requestAnimationFrame(step);
 }
 
-$("sample").onclick = () => { $("email").value = SAMPLE; };
+const edited = () => stale("Email changed. Press Extract load.");
+$("email").oninput = edited;
+$("sample").onclick = () => { $("email").value = SAMPLE; edited(); };
 $("extract").onclick = extract;
 $("try").onclick = () => {
   $("email").value = SAMPLE;
