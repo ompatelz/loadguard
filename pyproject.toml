@@ -1,0 +1,31 @@
+[project]
+name = "loadguard"
+version = "0.1.0"
+description = "Turn broker load emails into load cards and estimate carrier crash risk from FMCSA data"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "MIT"
+dependencies = ["fastapi>=0.115", "uvicorn>=0.30", "lightgbm>=4.5", "numpy>=2"]
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.6", "httpx>=0.27"]
+train = ["scikit-learn>=1.5"]
+
+[tool.uv]
+default-groups = ["dev"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/loadguard"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

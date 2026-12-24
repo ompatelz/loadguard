@@ -1,0 +1,17 @@
+[
+ {"text":"Pickup: Dallas, TX 1/6\nDelivery: Atlanta, GA 1/8\nEquipment: reefer\nWeight: 42,000 lbs\nRate: $2,450","gold":["Dallas, TX","Atlanta, GA","2027-01-06","2027-01-08","Reefer",42000,2450]},
+ {"text":"Need a dry van from Joliet, IL to Columbus, OH. Picks up 12/28, delivers 12/29. 38k lbs, paying $1,100.","gold":["Joliet, IL","Columbus, OH","2026-12-28","2026-12-29","Dry van",38000,1100]},
+ {"text":"PU: Fresno, CA - Jan 4\nDEL: Phoenix, AZ - Jan 5\nreefer / 43,500# / $1,900","gold":["Fresno, CA","Phoenix, AZ","2027-01-04","2027-01-05","Reefer",43500,1900]},
+ {"text":"Flatbed load Gary, IN -> Nashville, TN tomorrow, 45,000 pounds steel, $2.85/mile.","gold":["Gary, IN","Nashville, TN","2026-12-25",null,"Flatbed",45000,2.85]},
+ {"text":"Hello,\nwe have freight going to Memphis, TN. Shipper is in Little Rock, AR.\nPickup 01/11. Van. 22000 lbs.","gold":["Little Rock, AR","Memphis, TN","2027-01-11",null,"Dry van",22000,null]},
+ {"text":"Origin: Salt Lake City, UT\nDestination: Boise, ID\nReady: 2027-01-07\nStep deck, weight 31,000, rate 1800","gold":["Salt Lake City, UT","Boise, ID","2027-01-07",null,"Step deck",31000,1800]},
+ {"text":"Can you cover Laredo, TX to Chicago, IL? Loading Monday, must deliver Thursday. 53' van, 40,000 lbs, $3,200.","gold":["Laredo, TX","Chicago, IL","2026-12-28","2026-12-31","Dry van",40000,3200]},
+ {"text":"hot load!! picks Reno NV 12/30 drops Sacramento CA 12/30. box truck. 8,500 lbs. 650 dollars","gold":["Reno, NV","Sacramento, CA","2026-12-30","2026-12-30","Box truck",8500,650]},
+ {"text":"Power only needed. Shipper: Kansas City, MO. Receiver: Omaha, NE. Pick up Dec 31. Rate is $900.","gold":["Kansas City, MO","Omaha, NE","2026-12-31",null,"Power only",null,900]},
+ {"text":"Lane: Savannah, GA to Charlotte, NC\n1/5 pickup, 1/6 delivery\nDry Van\nWt: 36k\n$1,250 all in","gold":["Savannah, GA","Charlotte, NC","2027-01-05","2027-01-06","Dry van",36000,1250]},
+ {"text":"Reefer Yakima, WA / Denver, CO. Apples, 41,800 lbs. Load date January 8. Offering $3,900.","gold":["Yakima, WA","Denver, CO","2027-01-08",null,"Reefer",41800,3900]},
+ {"text":"We need a hotshot from Odessa, TX to Hobbs, NM today. 9000 lbs of pipe. $700","gold":["Odessa, TX","Hobbs, NM","2026-12-24",null,"Hotshot",9000,700]},
+ {"text":"From: Newark, NJ\nTo: Boston, MA\nPickup date 1/12\nDelivery date 1/13\nDry van, 27,400 lbs\nRate: $1,400","gold":["Newark, NJ","Boston, MA","2027-01-12","2027-01-13","Dry van",27400,1400]},
+ {"text":"Quote request: flatbed, Birmingham, AL to Tampa, FL, approx 46,000 lbs, pickup next week. What is your rate?","gold":["Birmingham, AL","Tampa, FL",null,null,"Flatbed",46000,null]},
+ {"text":"Deliver to Portland, OR by 1/15. Pickup in Spokane, WA on 1/14. Reefer, 39,000 lbs, $1,600.","gold":["Spokane, WA","Portland, OR","2027-01-14","2027-01-15","Reefer",39000,1600]}
+]
