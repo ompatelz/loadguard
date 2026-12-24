@@ -79,6 +79,36 @@ def test_llm_failure_falls_back_to_rules(monkeypatch):
     assert card(EVAL[0]["text"])["fields"]["origin"] == "Dallas, TX"
 
 
+def test_styles_learned_from_the_development_set():
+    lane = card("dayton oh to erie pa tue p/u thu del 25k")["fields"]
+    assert (lane["origin"], lane["destination"]) == ("Dayton, OH", "Erie, PA")
+    assert (lane["pickup_date"], lane["delivery_date"]) == ("2026-12-29", "2026-12-31")
+    assert lane["weight_lbs"] == 25000
+    spelled = card("Akron, Ohio to Buffalo, New York on 30 Dec. CAD 1,500, 1,000 kg")
+    assert spelled["fields"]["origin"] == "Akron, OH"
+    assert spelled["fields"]["weight_lbs"] == 2205
+    assert ("rate", "check") in kinds(spelled)
+
+
+def test_ordinary_words_are_not_places_dates_or_weights():
+    fields = card("let me know if ok to send me the rate. 2 step decks, $2k")["fields"]
+    assert fields["origin"] is None and fields["pickup_date"] is None
+    assert fields["weight_lbs"] is None
+
+
+def test_sheet_numbers_and_mileage_are_not_dates_or_weights():
+    fields = card("Dallas, TX to Reno, NV. The 2nd sheet is wrong. 12k miles on the truck")[
+        "fields"
+    ]
+    assert fields["pickup_date"] is None and fields["weight_lbs"] is None
+    assert card("ship on the 30th")["fields"]["pickup_date"] == "2026-12-30"
+
+
+def test_long_conflict_lists_are_truncated():
+    flags = card(" ".join(f"${n}" for n in range(100, 1000)))["flags"]
+    assert max(len(f["message"]) for f in flags) < 200
+
+
 def test_eval_set_accuracy_does_not_regress(monkeypatch):
     monkeypatch.delenv("GROQ_API_KEY", raising=False)
     correct, total = score_eval()

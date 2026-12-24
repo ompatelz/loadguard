@@ -1,18 +1,18 @@
 {
   "development": {
-    "emails": 15,
-    "fields": 105,
-    "correct": 102,
+    "emails": 25,
+    "fields": 175,
+    "correct": 169,
     "wrong_value": 1,
-    "not_found": 2,
-    "emails_fully_correct": 13
+    "not_found": 5,
+    "emails_fully_correct": 22
   },
   "held_out": {
     "emails": 20,
     "fields": 140,
-    "correct": 109,
-    "wrong_value": 3,
-    "not_found": 28,
-    "emails_fully_correct": 5
+    "correct": 122,
+    "wrong_value": 4,
+    "not_found": 14,
+    "emails_fully_correct": 10
   }
 }

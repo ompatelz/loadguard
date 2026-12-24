@@ -4,6 +4,7 @@ import json
 import os
 import secrets
 import sqlite3
+import time
 from contextlib import closing
 from pathlib import Path
 from typing import Annotated, Literal
@@ -18,9 +19,12 @@ from loadguard import risk
 from loadguard.extract import build_card
 
 STATIC = Path(__file__).parent / "static"
-# shortcut: no login, queues are only separated by a browser cookie and share one newest-rows cap;
-# add real authentication and per-account storage before real use
-MAX_QUEUE = 200
+EXTRACTION_METRICS = Path(__file__).parent / "model" / "extraction_metrics.json"
+# shortcut: no login and an in-memory, per-process rate limit; a cookie only separates visitors.
+# Add real accounts and a shared limiter before real use.
+MAX_PER_VISITOR = 20
+MAX_QUEUE = 1000  # across all visitors, so disk use stays bounded
+POSTS_PER_MINUTE = 60  # per client address
 MAX_BODY_BYTES = 131_072  # room for 10,000 fully \u-escaped characters
 
 # Invented carriers for the demo. They are not derived from any real company.
@@ -60,20 +64,58 @@ DEMO_CARRIERS = {
     ),
 }
 
-app = FastAPI(title="LoadGuard", version="0.1.0")
+SECURITY_HEADERS = {
+    "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; "
+    "font-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; "
+    "form-action 'self'; frame-ancestors 'none'",
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+    "Cross-Origin-Opener-Policy": "same-origin",
+    "Cross-Origin-Resource-Policy": "same-origin",
+    "Strict-Transport-Security": "max-age=31536000",  # browsers ignore it over plain HTTP
+}
+_hits: dict[str, tuple[float, int]] = {}  # client address -> (window start, POSTs in window)
+
+
+def over_limit(client: str) -> bool:
+    now = time.monotonic()
+    start, count = _hits.get(client, (now, 0))
+    if now - start >= 60:
+        start, count = now, 0
+    if len(_hits) >= 10_000 and client not in _hits:
+        _hits.clear()  # bounded memory matters more than remembering old windows
+    _hits[client] = (start, count + 1)
+    return count >= POSTS_PER_MINUTE
+
+
+# The interactive docs pages load scripts from a CDN, so only the raw schema is served.
+app = FastAPI(title="LoadGuard", version="0.1.0", docs_url=None, redoc_url=None)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
 @app.middleware("http")
 async def limit_body(request: Request, call_next):
-    """Reject oversized or unsized bodies before they are read into memory."""
+    """Rate limit POSTs and reject oversized or unsized bodies before they are read."""
     if request.method == "POST":
+        if over_limit(request.client.host if request.client else ""):
+            return JSONResponse({"detail": "Too many requests"}, 429, {"Retry-After": "60"})
         length = request.headers.get("content-length", "")
         if not length.isdigit():
             return JSONResponse({"detail": "Content-Length required"}, 411)
         if int(length) > MAX_BODY_BYTES:
             return JSONResponse({"detail": "Request too large"}, 413)
     return await call_next(request)
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):  # added last, so it wraps everything
+    response = await call_next(request)
+    response.headers.update(SECURITY_HEADERS)
+    if request.url.path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 def valid_utf8(text: object) -> object:
@@ -92,7 +134,10 @@ def visitor(request: Request, response: Response) -> str:
     sid = request.cookies.get("lg_session", "")
     if not 16 <= len(sid) <= 64:
         sid = secrets.token_urlsafe(24)
-        response.set_cookie("lg_session", sid, httponly=True, samesite="lax", max_age=86_400)
+        secure = request.url.scheme == "https"
+        response.set_cookie(
+            "lg_session", sid, httponly=True, samesite="lax", max_age=86_400, secure=secure
+        )
     return sid
 
 
@@ -151,7 +196,8 @@ def carriers():
 
 @app.get("/api/model")
 def model_metrics():
-    return risk.metrics()
+    extraction = json.loads(EXTRACTION_METRICS.read_text(encoding="utf-8"))
+    return risk.metrics() | {"extraction": extraction}
 
 
 @app.post("/api/queue", status_code=201)
@@ -162,6 +208,11 @@ def enqueue(email: Email, owner: Visitor):
         row_id = conn.execute(
             "INSERT INTO loads (owner, card) VALUES (?, ?)", [owner, json.dumps(card)]
         ).lastrowid
+        conn.execute(
+            "DELETE FROM loads WHERE owner = ? AND id NOT IN "
+            "(SELECT id FROM loads WHERE owner = ? ORDER BY id DESC LIMIT ?)",
+            [owner, owner, MAX_PER_VISITOR],
+        )
         conn.execute("DELETE FROM loads WHERE id <= ?", [row_id - MAX_QUEUE])
     return {"id": row_id}
 

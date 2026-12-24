@@ -9,4 +9,4 @@ RUN uv sync --frozen --no-dev && useradd --create-home app && mkdir /data && cho
 USER app
 ENV LOADGUARD_DB=/data/loadguard.db PORT=8000
 EXPOSE 8000
-CMD ["sh", "-c", "exec /app/.venv/bin/uvicorn loadguard.api:app --host 0.0.0.0 --port $PORT"]
+CMD ["sh", "-c", "exec /app/.venv/bin/uvicorn loadguard.api:app --host 0.0.0.0 --port $PORT --no-server-header"]

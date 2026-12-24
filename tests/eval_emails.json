@@ -13,5 +13,15 @@
  {"text":"We need a hotshot from Odessa, TX to Hobbs, NM today. 9000 lbs of pipe. $700","gold":["Odessa, TX","Hobbs, NM","2026-12-24",null,"Hotshot",9000,700]},
  {"text":"From: Newark, NJ\nTo: Boston, MA\nPickup date 1/12\nDelivery date 1/13\nDry van, 27,400 lbs\nRate: $1,400","gold":["Newark, NJ","Boston, MA","2027-01-12","2027-01-13","Dry van",27400,1400]},
  {"text":"Quote request: flatbed, Birmingham, AL to Tampa, FL, approx 46,000 lbs, pickup next week. What is your rate?","gold":["Birmingham, AL","Tampa, FL",null,null,"Flatbed",46000,null]},
- {"text":"Deliver to Portland, OR by 1/15. Pickup in Spokane, WA on 1/14. Reefer, 39,000 lbs, $1,600.","gold":["Spokane, WA","Portland, OR","2027-01-14","2027-01-15","Reefer",39000,1600]}
+ {"text":"Deliver to Portland, OR by 1/15. Pickup in Spokane, WA on 1/14. Reefer, 39,000 lbs, $1,600.","gold":["Spokane, WA","Portland, OR","2027-01-14","2027-01-15","Reefer",39000,1600]},
+ {"text": "Please cover: Akron, Ohio to Buffalo, New York. Ships Wednesday, dry van, 30,000 lbs, $1,000.", "gold": ["Akron, OH", "Buffalo, NY", "2026-12-30", null, "Dry van", 30000, 1000]},
+ {"text": "ELKO NV >> OGDEN UT\nPICKS 01/08 DELIVERS 01/09\nFLATBED 44,000 LBS $1,500", "gold": ["Elko, NV", "Ogden, UT", "2027-01-08", "2027-01-09", "Flatbed", 44000, 1500]},
+ {"text": "need van dayton oh to erie pa tue p/u thu del 25k 900", "gold": ["Dayton, OH", "Erie, PA", "2026-12-29", "2026-12-31", "Dry van", 25000, 900]},
+ {"text": "O: Mobile, AL 36602\nD: Jackson, MS 39201\nPU 1/11\nDEL 1/12\nEQ: R\nWT: 38500\nRC: $1,200", "gold": ["Mobile, AL", "Jackson, MS", "2027-01-11", "2027-01-12", "Reefer", 38500, 1200]},
+ {"text": "Lane | Ship date | Trailer | Lbs | $\nProvo, UT | Butte, MT | 6 Jan | FB | 42,000 | $1,750", "gold": ["Provo, UT", "Butte, MT", "2027-01-06", null, "Flatbed", 42000, 1750]},
+ {"text": "Pickup city: Macon, GA\nDrop city: Ocala, FL\nPickup appt: 1/15\nTrailer: V\nApprox wt: 19,000\nAll-in: 850", "gold": ["Macon, GA", "Ocala, FL", "2027-01-15", null, "Dry van", 19000, 850]},
+ {"text": "Load of seed, Ames to Wichita (IA to KS), ready the 29th of December, 43,000 gross, we pay $1,400.", "gold": ["Ames, IA", "Wichita, KS", "2026-12-29", null, null, 43000, 1400]},
+ {"text": "Moving tile Dalton, GA to Mesa, AZ. Ready 30 Dec. Conestoga. 46,000 pounds. 4,100 dollars.", "gold": ["Dalton, GA", "Mesa, AZ", "2026-12-30", null, "Flatbed", 46000, 4100]},
+ {"text": "We can pay 1,600 USD for Tyler, TX to Tulsa, OK on the 31st. Temperature controlled, 40,000 lbs.", "gold": ["Tyler, TX", "Tulsa, OK", "2026-12-31", null, "Reefer", 40000, 1600]},
+ {"text": "Kitchener, ON to Detroit, MI\nShip Jan 5\n53' van\nGross 15,000 kg\nCAD 1,500", "gold": ["Kitchener, ON", "Detroit, MI", "2027-01-05", null, "Dry van", 33069, 1500]}
 ]

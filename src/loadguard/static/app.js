@@ -33,6 +33,7 @@ function svg(tag, attrs = {}, text) {
 async function call(url, body) {
   const res = await fetch(url, body && { method:"POST",
     headers:{ "Content-Type":"application/json" }, body:JSON.stringify(body) });
+  if (res.status === 429) throw new Error("Too many requests. Wait a minute and try again.");
   if (!res.ok) throw new Error(`Request failed (${res.status}). Check the input.`);
   return res.json();
 }
@@ -208,17 +209,29 @@ function renderResults(m) {
   right.append(calibration(m.calibration_by_decile),
     el("p", "Each dot is a tenth of the test carriers: predicted against observed crash rate.", "note"));
   grid.append(left, right);
+  const emails = el("table");
+  emails.insertRow().append(...["Synthetic emails", "Fields right", "Wrong value", "Not found",
+    "Emails fully right"].map(h => el("th", h)));
+  for (const [name, s] of [["Development (rules tuned on these)", m.extraction.development],
+                           ["Held out (rules not tuned on these)", m.extraction.held_out]]) {
+    emails.insertRow().append(...[name, `${s.correct} of ${s.fields}`, s.wrong_value, s.not_found,
+      `${s.emails_fully_correct} of ${s.emails}`].map(v => el("td", v)));
+  }
+  const emailWrap = el("div", undefined, "scroll");
+  emailWrap.tabIndex = 0;
+  emailWrap.append(emails);
   const limits = el("ul", undefined, "limits");
   [
     "Mostly exposure: fleets inspected more are on the road more. It does not measure safety per mile.",
     "No fleet size or company age. Only carriers with at least one inspection are covered.",
     "One time split: different test carriers, same label period. Late crash reports may be missing.",
-    "Email extraction got 102 of 105 fields on 15 synthetic emails, after fixing bugs they " +
-      "exposed. Not a held-out number; real broker email is messier.",
+    "One author wrote the rules and both email sets, so the held-out score is optimistic. " +
+      "Real broker email is messier.",
     "Extraction handles one load per email, English, US dates, and City, ST places.",
     "The review board has no login; a browser cookie only keeps visitors apart.",
   ].forEach(text => limits.append(el("li", text)));
-  $("results").replaceChildren(grid, el("h3", "Limitations"), limits);
+  $("results").replaceChildren(grid, el("h3", "Email extraction"), emailWrap,
+    el("h3", "Limitations"), limits);
 }
 
 /* hero: the truck drives the route once */

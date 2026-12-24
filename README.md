@@ -5,7 +5,7 @@ from public FMCSA data.**
 
 ![Demo: email to load ticket, review board, carrier risk and measured results](docs/demo.gif)
 
-[Watch the MP4](docs/demo.mp4) (69 s, synthetic emails and invented carriers)
+[Watch the MP4](docs/demo.mp4) (72 s, synthetic emails and invented carriers)
 
 [![CI](https://github.com/ompatelz/loadguard/actions/workflows/ci.yml/badge.svg)](https://github.com/ompatelz/loadguard/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
@@ -14,7 +14,8 @@ from public FMCSA data.**
 
 - **Carrier risk:** ROC AUC 0.771 on 9,716 held-out carriers, against 0.766 for a two-feature logistic
   regression. The model is barely better than that baseline.
-- **Email extraction:** 102/105 fields on 15 synthetic emails, after fixing bugs those emails exposed (not a held-out number).
+- **Email extraction:** 122/140 fields on 20 held-out **synthetic** emails, but only 10 of the 20 come out
+  fully right. A person still has to check every ticket.
 
 ## What it does
 
@@ -50,6 +51,9 @@ uv run uvicorn loadguard.api:app --reload    # http://localhost:8000
 uv run pytest
 ```
 
+`uv sync` downloads Python 3.12 or newer if you do not have it. On macOS, LightGBM also needs
+`brew install libomp`.
+
 With Docker: `docker build -t loadguard . && docker run -p 8000:8000 loadguard`.
 `render.yaml` describes a Render free-plan service. It has not been deployed.
 
@@ -74,7 +78,8 @@ inspection file only holds about three years, so a later retrain needs newer dat
 | POST | `/api/queue/{id}` | approve or reject |
 | GET | `/api/model` | the measured metrics |
 
-Interactive docs are at `/docs`.
+The OpenAPI schema is at `/openapi.json`. The interactive docs pages are turned off because they load
+scripts from a CDN.
 
 ## Carrier risk model: measured results
 
@@ -103,13 +108,51 @@ track observed rates across deciles (see `calibration_by_decile` in
 
 ## Email extraction: what was measured
 
-On 15 **synthetic** emails (105 fields) in [`tests/eval_emails.json`](tests/eval_emails.json),
-written by the same author as the rules:
+Two sets of **synthetic** emails, seven fields each. A field counts as right only if it matches
+exactly, including "absent" when the email does not say.
 
-- After fixing bugs these emails exposed: 102/105 (97%), reproduced by the test suite
-  (`uv run pytest -s`). This is no longer a held-out number.
+| Set | Fields right | Wrong value | Not found | Emails fully right |
+| --- | --- | --- | --- | --- |
+| Development | 169/175 | 1 | 5 | 22/25 |
+| Held-out | 122/140 | 4 | 14 | 10/20 |
 
-Treat both as optimistic. Real broker email is messier than anything here.
+- [Development set](tests/eval_emails.json): the rules were fixed against these, so this score says
+  little about new email.
+- [Held-out set](tests/heldout_emails.json): committed, and scored at **109/140** (5/20 emails fully
+  right), before the rules were changed. Its per-email results were never printed or used. The total
+  was printed on each scoring run.
+- **The held-out score is still optimistic.** The same author wrote the rules and both sets, and had
+  read the rules before writing the held-out emails and knew those emails while adding development
+  emails in similar styles. It measures new wording more than new styles.
+- Wrong values went from 3 to 4 on the held-out set while missed fields went from 28 to 14. A wrong
+  value is worse than a missing one, because only missing and conflicting fields are flagged.
+
+Reproduce with `uv run python scripts/eval_extraction.py`. It also writes the numbers the web page
+shows, and the tests fail if the page, the README and a fresh run disagree. Real broker email is
+messier than anything here.
+
+## Security of the public demo
+
+- Every response carries a Content Security Policy that allows only the app's own files, plus
+  `nosniff`, frame, referrer, permissions, cross-origin and HSTS headers. No third-party requests.
+- Email text is only ever written to the page as text, never as HTML. SQL is parameterised.
+- POSTs are limited to 60 a minute per client address, and request bodies to 128 KiB (10,000
+  characters of email).
+- The review queue keeps 20 entries per visitor and 1,000 in total. A visitor can only list or change
+  their own.
+
+**What this does not do.** There is no login: the cookie is not authentication. The rate limit lives
+in one process's memory. Behind a reverse proxy all visitors can share one address, and so one limit,
+unless uvicorn is told to trust the proxy (`FORWARDED_ALLOW_IPS`). Someone using many addresses and
+cookies can still fill the 1,000 slots and push out other visitors' entries.
+
+## Browser check
+
+`scripts/browser_check.py` drives the running app in Microsoft Edge at 1280 and 375 pixels and fails on
+console messages, CSP violations, sideways scrolling or [axe-core](https://github.com/dequelabs/axe-core)
+violations. With axe-core 4.14.1 it reports none. axe leaves some text over drawings for a person to
+judge, and it is no substitute for testing with a screen reader, which has not been done. CI does not
+run this check. The top of the script says how to run it.
 
 ## Data source and terms
 
@@ -144,9 +187,8 @@ and aggregate metrics. The script requests only DOT numbers and counts, never na
   The year of a date without one is guessed. Unlabelled places are assigned by order.
 - The LLM path is tested only with a stubbed response, never against the real Groq API. Turning it
   on sends the email text to Groq.
-- The review queue has no login. A browser cookie keeps visitors from seeing or changing each other's
-  entries, which is not authentication. The newest 200 entries are kept across all visitors, and the
-  queue is lost on a free host restart. There is no rate limiting.
+- The review queue has no login (see [Security](#security-of-the-public-demo)) and is lost on a free
+  host restart.
 
 ## License
 

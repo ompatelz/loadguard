@@ -28,46 +28,93 @@ _CUE_WORDS = (
 _WORD = rf"(?:(?!(?:{_CUE_WORDS})\b)[A-Z][A-Za-z.'-]{{0,30}})"
 CITY_ST = re.compile(rf"\b({_WORD}(?:[ \t]+{_WORD}){{0,2}}),?[ \t]+([A-Z]{{2}})\b")
 
+_STATE_NAMES = dict(
+    pair.split(":")
+    for pair in (
+        "alabama:AL,alaska:AK,arizona:AZ,arkansas:AR,california:CA,colorado:CO,connecticut:CT,"
+        "delaware:DE,florida:FL,georgia:GA,hawaii:HI,idaho:ID,illinois:IL,indiana:IN,iowa:IA,"
+        "kansas:KS,kentucky:KY,louisiana:LA,maine:ME,maryland:MD,massachusetts:MA,michigan:MI,"
+        "minnesota:MN,mississippi:MS,missouri:MO,montana:MT,nebraska:NE,nevada:NV,new hampshire:NH,"
+        "new jersey:NJ,new mexico:NM,new york:NY,north carolina:NC,north dakota:ND,ohio:OH,"
+        "oklahoma:OK,oregon:OR,pennsylvania:PA,rhode island:RI,south carolina:SC,south dakota:SD,"
+        "tennessee:TN,texas:TX,utah:UT,vermont:VT,virginia:VA,washington:WA,west virginia:WV,"
+        "wisconsin:WI,wyoming:WY,alberta:AB,british columbia:BC,manitoba:MB,ontario:ON,quebec:QC,"
+        "saskatchewan:SK"
+    ).split(",")
+)
+# Only after a comma: "Akron, Ohio" is a place, "Ohio produce" is not.
+STATE_NAME = re.compile(rf",[ \t]*({'|'.join(_STATE_NAMES)})\b", re.I)
+# Lowercase places are trusted only as a whole lane: "dayton oh to erie pa".
+_LOWER = (
+    r"((?:(?:st\.?|san|fort|ft|new|el|los|las|santa|des|sioux|salt|little|grand|green|kansas) )?"
+    r"[a-z]{2,30}) ([a-z]{2})"
+)
+LOWER_LANE = re.compile(rf"\b{_LOWER} to {_LOWER}\b")
+NOT_A_TOWN = set(
+    "if is it be go so send call let get up us do at on we the and me you load going come back "
+    "know in of for not no".split()
+)
+
 ORIGIN_CUE = re.compile(
     r"\b(?:pick[ -]?up|pickup|pu|p/u|origin|shipper|from|ex|loading(?: in| at)?|picks?(?: up)?)\b",
     re.I,
 )
 DEST_CUE = re.compile(
     r"\b(?:deliver(?:y|s|ing)?|del|drop(?:s|off)?|dest(?:ination)?|consignee|receiver|to|"
-    r"going(?: to)?)\b|->|→|=>",
+    r"going(?: to)?)\b|->|→|=>|>>",
     re.I,
 )
 
 EQUIPMENT = {
-    "Reefer": r"\b(?:reefer|refrigerated|temp[- ]controlled)\b",
+    "Reefer": r"\b(?:reefer|refrigerated|temp(?:erature)?[- ]controlled)\b",
     "Dry van": r"\b(?:dry ?van|53'? ?van|53' ?dv|van)\b",
-    "Flatbed": r"\b(?:flat ?bed|fb)\b",
+    "Flatbed": r"\b(?:flat ?bed|fb|conestoga)\b",
     "Step deck": r"\bstep[- ]?deck\b",
     "Power only": r"\bpower[- ]only\b",
     "Box truck": r"\b(?:box truck|straight truck)\b",
     "Hotshot": r"\bhot ?shot\b",
 }
+CODED_EQUIPMENT = re.compile(r"\b(?:eq|equip(?:ment)?|trailer|truck)\b[ \t]*:[ \t]*([vrf])\b", re.I)
+CODES = {"v": "Dry van", "r": "Reefer", "f": "Flatbed"}
 
 MONTHS = "jan feb mar apr may jun jul aug sep oct nov dec".split()
 WEEKDAYS = "monday tuesday wednesday thursday friday saturday sunday".split()
+_MONTH = (
+    r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|"
+    r"sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b"
+)
+_TH = r"(?:st|nd|rd|th)"
 DATE = re.compile(
     r"\b(?:(?P<iso>\d{4}-\d{2}-\d{2})"
     r"|(?P<m>\d{1,2})/(?P<d>\d{1,2})(?:/(?P<y>\d{2,4}))?(?![\d/])"
-    r"|(?P<mon>jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?[ \t]+(?P<md>\d{1,2})\b"
-    r"|(?P<rel>today|tonight|tomorrow|tmrw|" + "|".join(WEEKDAYS) + r"))",
+    rf"|(?P<mon>{_MONTH})\.?[ \t]+(?P<md>\d{{1,2}}){_TH}?\b"
+    rf"|(?P<dm>\d{{1,2}}){_TH}?(?:[ \t]+of)?[ \t]+(?P<dmon>{_MONTH})"
+    rf"|(?:on|by)[ \t]+the[ \t]+(?P<ord>\d{{1,2}}){_TH}\b"
+    r"|(?P<rel>today|tonight|tomorrow|tmrw|" + "|".join(WEEKDAYS) + "|"
+    r"mon|tues?|wed|thu(?:rs?)?|fri)\b)",
+    re.I,
+)
+# "1/5 pickup, 1/6 delivery": the cue follows its date. Trusted only when both sides do.
+_DAY = r"(\d{1,2}/\d{1,2}|mon|tue|wed|thu|fri)"
+POSTFIX = re.compile(
+    rf"\b{_DAY}[ \t]+(?:pick[ -]?up|pu|p/u)\b.{{0,20}}?\b{_DAY}[ \t]+(?:del(?:ivery)?|drop)\b",
     re.I,
 )
 
 WEIGHT = re.compile(
-    r"\b(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)[ \t]*(k)?[ \t]*(?:lbs?\b|pounds?\b|#)"
-    r"|\b(?:weight|wt)\b\.?[ \t:]*(?:is[ \t]+|approx\.?[ \t]+)?"
-    r"(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)[ \t]*(k)?\b",
+    r"\b(?P<a>\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)[ \t]*(?P<ak>k)?[ \t]*"
+    r"(?P<au>lbs?\b|pounds?\b|#|kgs?\b|gross\b)"
+    r"|\b(?:weight|wt|gross)\b\.?[ \t:]*(?:is[ \t]+|approx\.?[ \t]+)?"
+    r"(?P<b>\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)[ \t]*(?P<bk>k)?[ \t]*(?P<bu>kgs?)?\b"
+    # A bare "43k" is a load weight; "$2k" and "rate 2k" are not.
+    r"|(?<![$\d.,])\b(?P<c>[1-4]\d(?:\.\d)?)k\b(?![ \t]*mi)",
     re.I,
 )
+_AMOUNT = r"(\d{1,3}(?:,\d{3})+|\d{3,})(\.\d{1,2})?(k\b)?"
 RATE = re.compile(
     r"(?:\$[ \t]?(\d{1,3}(?:,\d{3})+|\d+)(\.\d{1,2})?(k\b)?"
-    r"|\b(?:rate|pay(?:ing|s)?|offering)\b[ \t:]*(?:is[ \t]+)?"
-    r"(\d{1,3}(?:,\d{3})+|\d{3,})(\.\d{1,2})?(k\b)?)"
+    r"|(?:\b(?:rate|pay(?:ing|s)?|offering|all[- ]in|usd|cad)\b)[ \t:]*(?:is[ \t]+)?" + _AMOUNT + ""
+    r"|\b" + _AMOUNT + r"(?=[ \t]*(?:dollars|usd|cad)\b))"
     r"(?P<per>[ \t]*(?:/|per[ \t]+)(?:mi(?:le)?|loaded mile)\b|[ \t]*rpm\b)?",
     re.I,
 )
@@ -81,12 +128,21 @@ DELIVERY_WORD = re.compile(r"deliv|drop|\bdel\b", re.I)
 NOT_CITY = re.compile(r"^(?:(?:Reefer|Flatbed|Van|Dry|Hotshot|Load|Lane)[ \t]+)+", re.I)
 
 
+def _city(name: str) -> str:
+    name = NOT_CITY.sub("", name)
+    return name.title() if name.isupper() or name.islower() else name
+
+
 def _places(line: str) -> list[tuple[int, str]]:
-    return [
-        (m.start(), f"{NOT_CITY.sub('', m[1])}, {m[2]}")
-        for m in CITY_ST.finditer(line)
-        if m[2] in STATES
+    found = [
+        (m.start(), f"{_city(m[1])}, {m[2]}") for m in CITY_ST.finditer(line) if m[2] in STATES
     ]
+    if not found:
+        for m in LOWER_LANE.finditer(line):
+            sides = [(1, m[1], m[2].upper()), (3, m[3], m[4].upper())]
+            if all(st in STATES and city not in NOT_A_TOWN for _, city, st in sides):
+                found += [(m.start(g), f"{_city(city)}, {st}") for g, city, st in sides]
+    return found
 
 
 def _cues(line: str) -> list[tuple[int, int, str]]:
@@ -113,10 +169,14 @@ def _parse_date(m: re.Match, today: date) -> str | None:
                 return today.isoformat()
             if rel in ("tomorrow", "tmrw"):
                 return (today + timedelta(1)).isoformat()
-            ahead = (WEEKDAYS.index(rel) - today.weekday()) % 7 or 7
-            return (today + timedelta(ahead)).isoformat()
-        month = int(m["m"]) if m["m"] else MONTHS.index(m["mon"].lower()) + 1
-        day = int(m["d"] or m["md"])
+            weekday = next(i for i, name in enumerate(WEEKDAYS) if name.startswith(rel[:3]))
+            return (today + timedelta((weekday - today.weekday()) % 7 or 7)).isoformat()
+        if m["ord"]:  # "the 30th": the next time that day of the month comes round
+            day, month = int(m["ord"]), today.month + (int(m["ord"]) < today.day)
+            return date(today.year + (month > 12), (month - 1) % 12 + 1, day).isoformat()
+        name = m["mon"] or m["dmon"]
+        month = int(m["m"]) if m["m"] else MONTHS.index(name[:3].lower()) + 1
+        day = int(m["d"] or m["md"] or m["dm"])
         if m["y"]:
             return date(int(m["y"]) % 100 + 2000, month, day).isoformat()
         result = date(today.year, month, day)
@@ -140,7 +200,13 @@ def extract_rules(text: str, today: date | None = None) -> dict[str, list]:
     unassigned_places: list[str] = []
     unassigned_dates: list[str] = []
     pending: str | None = None  # "Pickup:" on its own line applies to the next one
+    text = STATE_NAME.sub(lambda m: f", {_STATE_NAMES[m[1].lower()]}", text)
     for line in text.splitlines():
+        if postfix := POSTFIX.search(line):
+            for field, group in (("pickup_date", 1), ("delivery_date", 2)):
+                word = postfix[group]
+                add(field, _parse_date(DATE.match(word), today))
+            line = line[: postfix.start()] + line[postfix.end() :]
         cues = _cues(line)
         places, dates = _places(line), list(DATE.finditer(line))
         for i, (pos, place) in enumerate(places):
@@ -154,9 +220,9 @@ def extract_rules(text: str, today: date | None = None) -> dict[str, list]:
             role = _role(cues, m.start()) or pending
             # "Gary, IN -> Nashville, TN tomorrow": the arrow is about the lane, not the date.
             if (
-                m["rel"]
-                and role == "destination"
-                and not re.search(r"deliv|drop|\bdel\b", line, re.I)
+                role == "destination"
+                and (m["rel"] or len(places) > 1)
+                and not DELIVERY_WORD.search(line)
             ):
                 role = "origin"
             value = _parse_date(m, today)
@@ -178,13 +244,21 @@ def extract_rules(text: str, today: date | None = None) -> dict[str, list]:
     for label, pattern in EQUIPMENT.items():
         if re.search(pattern, text, re.I):
             add("equipment", label)
+    for m in CODED_EQUIPMENT.finditer(text):
+        add("equipment", CODES[m[1].lower()])
     for m in WEIGHT.finditer(text):
-        num, k = (m[1], m[2]) if m[1] else (m[3], m[4])
-        value = _number(num, None, k)
+        if m["c"]:
+            value = _number(m["c"], None, "k")
+        else:
+            value = _number(m["a"] or m["b"], None, m["ak"] or m["bk"])
+            if (m["au"] or m["bu"] or "").lower().startswith("kg"):
+                value = round(value * 2.20462)
         if 100 <= value <= 200_000:
             add("weight_lbs", int(value))
     for m in RATE.finditer(text):
-        num, dec, k = (m[1], m[2], m[3]) if m[1] else (m[4], m[5], m[6])
+        num, dec, k = next(
+            g for g in (m.group(1, 2, 3), m.group(4, 5, 6), m.group(7, 8, 9)) if g[0]
+        )
         value = _number(num, dec, k)
         per_mile = bool(m["per"]) or value < 20
         if (per_mile or value >= 100) and value <= 1_000_000:
@@ -225,6 +299,7 @@ def build_card(text: str, today: date | None = None) -> dict:
     """Load card: one value per field (None if unknown), flags, and a drafted reply."""
     candidates = extract_rules(text, today)
     fields = {f: (v[0] if v else None) for f, v in candidates.items()}
+    canadian = fields["rate"] is not None and re.search(r"\bCAD\b", text, re.I)
     llm_filled = []
     if os.environ.get("GROQ_API_KEY"):
         try:
@@ -244,13 +319,21 @@ def build_card(text: str, today: date | None = None) -> dict:
         if fields[name] is None:
             flags.append({"field": name, "kind": "missing", "message": f"No {label} found."})
         elif len(candidates[name]) > 1:
-            options = "; ".join(_show(name, v) for v in candidates[name])
+            options = "; ".join(_show(name, v) for v in candidates[name][:5])
             flags.append(
                 {"field": name, "kind": "conflict", "message": f"Conflicting {label}: {options}."}
             )
     for name in llm_filled:
         flags.append(
             {"field": name, "kind": "check", "message": f"{name} came from the LLM; verify it."}
+        )
+    if canadian:
+        flags.append(
+            {
+                "field": "rate",
+                "kind": "check",
+                "message": "Rate may be in Canadian dollars; confirm the currency.",
+            }
         )
     pickup, delivery = fields["pickup_date"], fields["delivery_date"]
     if pickup and delivery and delivery < pickup:

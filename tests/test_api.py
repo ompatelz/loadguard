@@ -1,3 +1,7 @@
+import json
+import runpy
+from pathlib import Path
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -10,6 +14,7 @@ EMAIL = {"text": "Pickup: Dallas, TX 1/6\nDelivery: Reno, NV 1/8\nreefer 40,000 
 def client(tmp_path, monkeypatch):
     monkeypatch.setenv("LOADGUARD_DB", str(tmp_path / "test.db"))
     monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    api._hits.clear()
     return TestClient(api.app)
 
 
@@ -77,6 +82,58 @@ def test_hostile_input_is_rejected_or_handled(client):
     unsized = client.post("/api/extract", content=iter([b"{}"]), headers=headers)
     assert unsized.status_code == 411
     assert client.post("/api/queue/" + "9" * 30, json={"status": "approved"}).status_code == 422
+
+
+@pytest.mark.parametrize("path", ["/", "/static/app.js", "/api/model", "/nope"])
+def test_security_headers_on_every_response(client, path):
+    headers = client.get(path).headers
+    for name, value in api.SECURITY_HEADERS.items():
+        assert headers[name] == value
+    assert "unsafe" not in headers["content-security-policy"]
+    assert ("no-store" in headers.get("cache-control", "")) == path.startswith("/api/")
+
+
+def test_no_page_depends_on_a_cdn(client):
+    assert client.get("/docs").status_code == client.get("/redoc").status_code == 404
+
+
+def test_posts_are_rate_limited(client, monkeypatch):
+    monkeypatch.setattr(api, "POSTS_PER_MINUTE", 2)
+    codes = [client.post("/api/extract", json=EMAIL).status_code for _ in range(3)]
+    assert codes == [200, 200, 429]
+    refused = client.post("/api/queue", json=EMAIL)
+    assert refused.headers["retry-after"] == "60" and "x-frame-options" in refused.headers
+    assert client.get("/api/queue").json() == []
+
+
+def test_one_visitor_cannot_evict_another(client, monkeypatch):
+    monkeypatch.setattr(api, "MAX_PER_VISITOR", 2)
+    client.post("/api/queue", json=EMAIL)
+    noisy = TestClient(api.app)
+    for _ in range(5):
+        noisy.post("/api/queue", json=EMAIL)
+    assert len(noisy.get("/api/queue").json()) == 2
+    assert len(client.get("/api/queue").json()) == 1
+
+
+def test_served_extraction_numbers_are_measured_and_match_the_readme(client, monkeypatch):
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    root = Path(__file__).parent.parent
+    script = runpy.run_path(str(root / "scripts" / "eval_extraction.py"))
+    measured = {name: script["evaluate"](name) for name in script["SETS"]}
+    assert client.get("/api/model").json()["extraction"] == measured
+    assert json.loads(api.EXTRACTION_METRICS.read_text()) == measured
+    readme = (root / "README.md").read_text(encoding="utf-8")
+    for label, s in (("Development", measured["development"]), ("Held-out", measured["held_out"])):
+        row = (
+            f"| {label} | {s['correct']}/{s['fields']} | {s['wrong_value']} | {s['not_found']} "
+            f"| {s['emails_fully_correct']}/{s['emails']} |"
+        )
+        assert row in readme
+    # The UI reads the figures from the API; none may be typed into the page.
+    page = client.get("/").text + client.get("/static/app.js").text
+    for s in measured.values():
+        assert str(s["correct"]) not in page
 
 
 def test_review_queue_is_private_to_each_visitor(client):
