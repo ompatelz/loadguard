@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LoadGuard</title>
+<style>
+  :root { --line:#d6d9de; --muted:#5b6370; --accent:#1d4ed8; --warn:#8a4b00; }
+  body { font:15px/1.5 system-ui,sans-serif; margin:0; color:#141821; background:#f6f7f9; }
+  header, main { max-width:1000px; margin:0 auto; padding:16px; }
+  h1 { margin:0; font-size:22px; } h2 { font-size:16px; margin:0 0 8px; }
+  main { display:grid; gap:16px; grid-template-columns:1fr 1fr; }
+  @media (max-width:720px) { main { grid-template-columns:1fr; } }
+  section { background:#fff; border:1px solid var(--line); border-radius:8px; padding:16px;
+            min-width:0; }
+  .wide { grid-column:1/-1; }
+  textarea, input, select { font:inherit; box-sizing:border-box; width:100%; padding:6px;
+                            border:1px solid #8b929d; border-radius:4px; }
+  button { font:inherit; padding:6px 14px; border:1px solid var(--accent); border-radius:4px;
+           background:var(--accent); color:#fff; cursor:pointer; margin:8px 8px 0 0; }
+  button.alt { background:#fff; color:var(--accent); }
+  table { border-collapse:collapse; width:100%; } td, th { text-align:left; padding:4px 8px;
+    border-bottom:1px solid var(--line); vertical-align:top; }
+  pre { white-space:pre-wrap; background:#f6f7f9; padding:8px; border-radius:4px; }
+  .flag { color:var(--warn); } .muted { color:var(--muted); font-size:13px; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  label { display:block; font-size:13px; }
+  .big { font-size:28px; font-weight:600; }
+</style>
+</head>
+<body>
+<header>
+  <h1>LoadGuard</h1>
+  <p class="muted">Broker email to load card, then a carrier crash-risk estimate.
+  Demo data is synthetic. Do not paste confidential email into a public demo.</p>
+</header>
+<main>
+  <section>
+    <h2>1. Paste a load email</h2>
+    <label for="email">Email text</label>
+    <textarea id="email" rows="10" maxlength="10000"></textarea>
+    <button id="extract">Extract</button><button id="sample" class="alt">Load sample</button>
+    <button id="save" class="alt">Send to review queue</button>
+  </section>
+  <section aria-live="polite">
+    <h2>Load card</h2>
+    <div id="card" class="muted">Nothing extracted yet.</div>
+  </section>
+  <section>
+    <h2>2. Check the carrier</h2>
+    <label for="demo">Demo carrier</label>
+    <select id="demo"></select>
+    <form id="carrier">
+      <div class="grid" id="fields"></div>
+      <p class="muted">Counts cover the last 18 months; prior crashes the last 36.</p>
+      <button>Estimate risk</button>
+    </form>
+  </section>
+  <section aria-live="polite">
+    <h2>Risk estimate</h2>
+    <div id="risk" class="muted">No estimate yet.</div>
+  </section>
+  <section class="wide">
+    <h2>Review queue</h2>
+    <div id="queue" style="overflow-x:auto"></div>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const SAMPLE = `Hi team, need a truck for this one.
+Pickup: Dallas, TX on 1/6
+Deliver: Atlanta, GA 1/8
+53' reefer, 42,000 lbs of produce. Paying $2,450 all in.
+Second sheet says 44,500 lbs, can you check?`;
+const LABELS = { inspections:"Inspections", states:"States inspected in", violations:"Violations",
+  oos:"Out-of-service orders", driver_oos:"Driver OOS", vehicle_oos:"Vehicle OOS",
+  prior_crashes:"Prior crashes", prior_fatalities:"Prior fatalities",
+  prior_injuries:"Prior injuries", years_registered:"Years registered" };
+
+// textContent only: email text is untrusted and must never become HTML.
+function el(tag, text, cls) {
+  const n = document.createElement(tag);
+  if (text !== undefined) n.textContent = text;
+  if (cls) n.className = cls;
+  return n;
+}
+async function call(url, body) {
+  const res = await fetch(url, body && { method:"POST",
+    headers:{ "Content-Type":"application/json" }, body:JSON.stringify(body) });
+  if (!res.ok) throw new Error(`Request failed (${res.status}). Check the input.`);
+  return res.json();
+}
+const show = v => v === null ? "—" : typeof v === "object"
+  ? `$${v.amount.toLocaleString()} ${v.type === "per_mile" ? "/mile" : "flat"}` : String(v);
+
+function renderCard(card) {
+  const table = el("table");
+  for (const [k, v] of Object.entries(card.fields)) {
+    const row = table.insertRow();
+    row.append(el("th", k.replaceAll("_", " ")), el("td", show(v)));
+  }
+  const flags = el("ul");
+  card.flags.forEach(f => flags.append(el("li", `${f.kind}: ${f.message}`, "flag")));
+  $("card").replaceChildren(table, flags, el("h2", "Drafted reply"), el("pre", card.reply));
+  $("card").className = "";
+}
+async function loadQueue() {
+  const rows = await call("/api/queue");
+  if (!rows.length) return $("queue").replaceChildren(el("p", "Queue is empty.", "muted"));
+  const table = el("table");
+  table.insertRow().append(...["#","Lane","Flags","Status",""].map(h => el("th", h)));
+  for (const r of rows) {
+    const actions = el("td");
+    for (const [status, text] of [["approved","Approve"],["rejected","Reject"]]) {
+      const b = el("button", text, "alt");
+      b.onclick = () => call(`/api/queue/${r.id}`, { status }).then(loadQueue);
+      actions.append(b);
+    }
+    table.insertRow().append(el("td", r.id),
+      el("td", `${show(r.fields.origin)} → ${show(r.fields.destination)}`),
+      el("td", r.flags.length), el("td", r.status), actions);
+  }
+  $("queue").replaceChildren(table);
+}
+const fail = (target) => e => $(target).replaceChildren(el("p", e.message, "flag"));
+
+$("sample").onclick = () => { $("email").value = SAMPLE; };
+$("extract").onclick = () => call("/api/extract", { text:$("email").value })
+  .then(renderCard).catch(fail("card"));
+$("save").onclick = () => call("/api/queue", { text:$("email").value })
+  .then(loadQueue).catch(fail("card"));
+
+for (const [name, label] of Object.entries(LABELS)) {
+  const wrap = el("label", label), input = el("input");
+  Object.assign(input, { name, type:"number", min:0, required:name !== "years_registered",
+    step:name === "years_registered" ? "any" : 1 });
+  wrap.append(input);
+  $("fields").append(wrap);
+}
+call("/api/carriers").then(carriers => {
+  for (const name of Object.keys(carriers)) $("demo").append(el("option", name));
+  const fill = () => {
+    for (const [k, v] of Object.entries(carriers[$("demo").value])) $("carrier").elements[k].value = v;
+  };
+  $("demo").onchange = fill;
+  fill();
+});
+$("carrier").onsubmit = e => {
+  e.preventDefault();
+  const body = Object.fromEntries([...new FormData(e.target)]
+    .map(([k, v]) => [k, v === "" ? null : Number(v)]));
+  call("/api/risk", body).then(r => {
+    const list = el("ul");
+    r.drivers.forEach(d => list.append(el("li", `${d.factor} ${d.effect} the estimate`)));
+    $("risk").replaceChildren(
+      el("div", `${(r.probability * 100).toFixed(1)}%`, "big"),
+      el("p", `Estimated chance of at least one reported crash in the next 12 months. ` +
+        `Sample average: ${(r.sample_average * 100).toFixed(1)}%. Band: ${r.band}.`),
+      list, el("p", r.disclaimer, "muted"));
+    $("risk").className = "";
+  }).catch(fail("risk"));
+};
+loadQueue().catch(fail("queue"));
+</script>
+</body>
+</html>

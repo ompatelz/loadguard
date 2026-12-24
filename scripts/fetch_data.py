@@ -22,6 +22,7 @@ FEATURES = ("20231223", "20250630")
 LABEL = ("20250701", "20260630")
 PRIOR_CRASH = ("20220701", "20250630")
 PAGE = 50000
+CENSUS_PAGE = 500_000  # one big request: anonymous calls are rate limited
 OUT = Path(__file__).resolve().parents[1] / "data"
 
 
@@ -71,11 +72,11 @@ def fetch_census(cohort):
             select="dot_number,add_date,power_units",
             where=f"dot_number > {last} AND dot_number {SAMPLE}",
             order="dot_number",
-            limit=PAGE,
+            limit=CENSUS_PAGE,
         )
         rows += [r for r in page if str(int(r["dot_number"])) in wanted]
         print(f"census: {len(rows)} cohort rows", flush=True)
-        if len(page) < PAGE:
+        if len(page) < CENSUS_PAGE:
             return save("census", rows)
         last = int(page[-1]["dot_number"])
 
