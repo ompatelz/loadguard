@@ -108,9 +108,14 @@ def record() -> dict:
             tried = (sample(label, c["text"], c["gold"]) for c in cases)
             samples.append(next(s for s in tried if matches(s)))
 
+        pasted = re.search(r"const BATCH_SAMPLE = `([^`]*)`", js)[1]
+        pasted = pasted.replace("${SAMPLE}", samples[0]["text"])
+        batch = {"pasted": pasted, "result": post("/api/batch", {"pasted": pasted, "files": []})}
+
         carriers = client.get("/api/carriers").json()
         return {
             "samples": samples,
+            "batch": batch,
             "carriers": carriers,
             "risk": [{"input": c, "result": post("/api/risk", c)} for c in carriers.values()],
             "model": client.get("/api/model").json(),
@@ -146,11 +151,14 @@ def build(out: Path, runtime: bool = True) -> None:
         page,
         skip,
         f'{skip}\n<aside class="demo-banner" aria-label="About this demo">'
-        "<strong>Static demo.</strong> "
-        f'<a href="#s-batch">Try your own emails</a>: the real Python code reads them in your '
-        "browser and they are not sent anywhere. "
-        f"Ticket samples and risk scores were recorded on {data['built']} (samples read "
-        f'as if today were {data["read_as"]}). <a href="{REPO}">Code and how to run it</a></aside>',
+        "<strong>Static demo.</strong> Invented samples; your own text stays in your browser. "
+        f'<a href="{REPO}">Code</a></aside>',
+    )
+    page = replace(
+        page,
+        "This demo has no login.",
+        f"This demo has no login. Sample tickets and risk scores were recorded on {data['built']} "
+        f"(samples read as if today were {data['read_as']}).",
     )
     page = replace(
         page,

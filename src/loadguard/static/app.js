@@ -130,11 +130,15 @@ function renderRows(rows) {
     "Rate", "To check"].map(h => el("th", h)));
   for (const r of rows) {
     const rate = r.rate === null ? null : { amount:r.rate, type:r.rate_type };
-    table.insertRow().append(...[r.source, r.origin, r.destination, r.pickup_date, r.delivery_date,
+    const row = table.insertRow();
+    row.append(...[r.source, r.origin, r.destination, r.pickup_date, r.delivery_date,
       r.equipment, r.weight_lbs, rate].map(v => el("td", v === null ? "" : show(v))),
       el("td", r.to_check || "Nothing flagged"));
+    [...row.cells].forEach((cell, i) => cell.dataset.label = table.rows[0].cells[i].textContent);
   }
-  $("rows").replaceChildren(table);
+  const box = $("rows");
+  box.replaceChildren(table);
+  box.tabIndex = box.scrollWidth > box.clientWidth ? 0 : -1;  // a tab stop only if it scrolls
 }
 async function runBatch() {
   clearBatch("Reading the emails.");
@@ -150,8 +154,9 @@ async function runBatch() {
     renderRows(result.rows);
     $("download").disabled = false;
     const flagged = result.rows.filter(r => r.to_check).length;
-    $("batch-status").textContent = `${result.rows.length} rows, ${flagged} with something to ` +
-      "check. A row with nothing flagged can still be wrong.";
+    $("batch-status").textContent = (result.source ? `${result.source} ` : "") +
+      `${result.rows.length} rows, ${flagged} with something to check. ` +
+      "A row with nothing flagged can still be wrong.";
   } catch (e) {
     if (mine === batchRun) clearBatch(e.message);
   }
@@ -343,15 +348,21 @@ $("extract").onclick = extract;
 $("try").onclick = () => {
   $("files").value = "";
   $("pasted").value = BATCH_SAMPLE;
-  runBatch();
-  $("s-batch").scrollIntoView();
   $("batch").focus({ preventScroll:true });
+  $("download").scrollIntoView();  // the result, not the input, is what was asked for
+  runBatch().then(() => {
+    if (csv && document.activeElement === $("batch")) $("download").focus({ preventScroll:true });
+  });
 };
 $("batch").onclick = runBatch;
 $("download").onclick = download;
 $("pasted").oninput = $("files").onchange = () => clearBatch("Input changed. Press Read emails.");
 $("save").onclick = () => call("/api/queue", { text:$("email").value })
-  .then(loadQueue).then(() => $("s-queue").scrollIntoView())
+  .then(loadQueue).then(() => {
+    $("h-queue").tabIndex = -1;  // the keyboard follows the page to the board
+    $("h-queue").focus({ preventScroll:true });
+    $("s-queue").scrollIntoView();
+  })
   .catch(fail("card"));
 
 for (const [name, label] of Object.entries(LABELS)) {

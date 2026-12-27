@@ -1,8 +1,10 @@
 
 /* static demo only (appended by scripts/build_demo.py) */
 [hidden] { display:none !important; }
-.demo-banner a { color:inherit; }
-.demo-banner { margin:0; padding:8px 16px; text-align:center; background:var(--signal);
+.demo-banner a { color:inherit; display:inline-block; padding:11px 6px; }
+.demo-banner :focus-visible { outline-color:var(--on-signal); outline-offset:0; }
+.demo-banner { margin:0; padding:0 12px; text-align:center; background:var(--signal);
   color:var(--on-signal); font-size:15px; }
+@media (max-width:600px) { .topbar .tag { display:none; } }  /* the banner says it */
 #pick { margin-bottom:6px; }
 input[readonly], textarea[readonly] { border-style:dashed; }

@@ -25,6 +25,7 @@ def test_static_demo_is_built_from_the_real_app(tmp_path):
     notes = [s["note"] for s in data["samples"]]
     assert "7 of 7" in notes[1] and "should be" in notes[2]  # a weak result is kept
     assert len(data["risk"]) == len(api.DEMO_CARRIERS)
+    assert len(data["batch"]["result"]["rows"]) == 3 and "${" not in data["batch"]["pasted"]
     assert (out / "fonts" / "OFL.txt").exists()
 
 

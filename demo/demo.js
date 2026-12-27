@@ -55,6 +55,9 @@ async function answer(url, body) {
     if (waiting) waiting.textContent = "Downloading Python from this site (first time only).";
   });
   if (url === "/api/batch") {
+    if (body.pasted === RECORDED.batch.pasted && !body.files.length) {
+      return { ...RECORDED.batch.result, source:"Recorded result, not run just now." };
+    }
     if (!engine) {
       document.querySelector("#batch-status").textContent =
         "Downloading Python from this site (first time only).";
@@ -95,14 +98,14 @@ addEventListener("DOMContentLoaded", () => {
   pick.append(new Option("My own email", "own"));
   const key = make("p", RECORDED.samples[0].note, "note");
   key.setAttribute("aria-live", "polite");
-  const choose = i => {
+  const choose = (i, focus) => {
     pick.value = i;
     const sample = RECORDED.samples[i];
     email.value = sample?.text ?? "";
     email.dispatchEvent(new Event("input"));  // app.js clears the old ticket
     key.textContent = sample?.note ?? "";
     if (sample) byId("extract").click();
-    else email.focus();
+    else if (focus) email.focus();  // arrowing through the list must not move focus
   };
   pick.onchange = () => choose(pick.value);
   email.addEventListener("input", () => {
@@ -121,7 +124,7 @@ addEventListener("DOMContentLoaded", () => {
   email.setAttribute("aria-describedby", "privacy");
   email.after(privacy);
   byId("sample").textContent = "Clear and paste my own";
-  byId("sample").onclick = () => choose("own");
+  byId("sample").onclick = () => choose("own", true);
 
   for (const input of document.querySelectorAll("#fields input")) input.readOnly = true;
   const button = document.querySelector("#carrier button");

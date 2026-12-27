@@ -11,8 +11,9 @@ between them, then download one row per email. The columns are generic (`source`
 files and attachments are not read.
 
 **Paste your own broker email:** the project's `extract.py` reads it in your browser (Python via
-Pyodide) and the text is not sent anywhere. The sample tickets and the risk scores are recorded from
-the real app; carriers are invented. Scoring your own carrier needs the app running
+Pyodide) and the text is not sent anywhere. The sample tickets, the three-email sample CSV and the
+risk scores are recorded from the real app; carriers are invented. Scoring your own carrier needs the
+app running
 ([Quickstart](#quickstart)).
 
 ![LoadGuard reading a synthetic broker email into a load ticket](docs/screenshot.png)
