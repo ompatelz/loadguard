@@ -201,7 +201,8 @@ def _parse_date(m: re.Match, today: date) -> str | None:
         return (
             result.replace(year=today.year + 1) if (today - result).days > 60 else result
         ).isoformat()
-    except (ValueError, StopIteration):  # StopIteration: "ſunday" matches "sunday" under re.I
+    # StopIteration: "ſunday" matches "sunday" under re.I. OverflowError: a day after 9999-12-31.
+    except (ValueError, StopIteration, OverflowError):
         return None
 
 
@@ -209,7 +210,7 @@ def _base_day(m: re.Match, field: str, pickups: list, today: date) -> date:
     """ "Pickup Monday, deliver Wednesday" means the Wednesday after that Monday."""
     weekday = (m["rel"] or "")[:3].lower() in {name[:3] for name in WEEKDAYS}
     if field == "delivery_date" and weekday and pickups:
-        return date.fromisoformat(pickups[0]) - timedelta(1)
+        return date.fromordinal(max(date.fromisoformat(pickups[0]).toordinal() - 1, 1))
     return today
 
 
@@ -479,7 +480,8 @@ def build_batch(pasted: str, files: list[dict], today: date | None = None) -> di
         if is_eml:
             try:
                 text, sent = _read_eml(text)
-            except (LookupError, ValueError, KeyError):  # unknown charset, broken headers
+            # The parser's failures are open-ended (deep nesting recurses); keep the other rows.
+            except Exception:
                 text = ""
         # A row that says why beats a missing row or a silently cut-off email.
         if not text.strip():

@@ -44,6 +44,26 @@ def test_unreadable_emails_still_get_a_row():
     assert all(r["to_check"].startswith("NOT READ") for r in build_batch("", files)["rows"])
 
 
+@pytest.mark.parametrize("day", ["0001-01-01", "9999-12-31"])
+def test_dates_at_the_edge_of_the_calendar_do_not_crash(day):
+    text = f"Pickup: Dallas, TX {day}\nDeliver: Reno, NV monday"
+    assert build_batch(text, [], TODAY)["rows"][0]["pickup_date"] == day
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "".join(f"Content-Type: multipart/mixed; boundary=b{i}\n\n--b{i}\n" for i in range(3000)),
+        "Content-Type: " + "(" * 5000 + "\n\nPU Ames, IA",
+    ],
+    ids=["nested parts", "nested comments"],
+)
+def test_a_hostile_eml_does_not_take_down_the_batch(raw):
+    rows = build_batch("PU Boise, ID", [{"name": "a.eml", "text": raw}], TODAY)["rows"]
+    assert rows[0]["origin"] == "Boise, ID"
+    assert rows[1]["to_check"].startswith("NOT READ")
+
+
 def test_a_file_name_cannot_become_a_spreadsheet_formula():
     result = build_batch("", [{"name": "=HYPERLINK(1).txt", "text": "hello"}])
     assert rows_of(result)[0]["source"] == "'=HYPERLINK(1).txt"
