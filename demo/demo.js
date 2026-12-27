@@ -70,6 +70,7 @@ async function answer(url, body) {
   if (url === "/api/queue" && !body) return board;
   if (url === "/api/queue") {
     const card = await cardFor(body.text);
+    if (card.is_load === false) return { detail:card.flags[0].message };  // as the server does
     board.unshift({ id:nextId, status:"pending", ...card });
     board.length = Math.min(board.length, 20);  // the server keeps 20 per visitor
     return { id:nextId++ };

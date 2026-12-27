@@ -20,6 +20,7 @@ def test_static_demo_is_built_from_the_real_app(tmp_path):
     assert (out / "extract.py").read_bytes() == source.read_bytes()  # the real code, not a copy
     assert "browser cookie" not in (out / "app.js").read_text(encoding="utf-8")
     assert page.index("demo.js") < page.index("app.js")
+    assert "card.is_load === false" in (out / "demo.js").read_text(encoding="utf-8")
     script = (out / "demo.js").read_text(encoding="utf-8")
     data = json.loads(script.splitlines()[0].removeprefix("const RECORDED = ").removesuffix(";"))
     notes = [s["note"] for s in data["samples"]]
