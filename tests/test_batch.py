@@ -1,5 +1,6 @@
 import csv
 import io
+import time
 from datetime import date
 
 import pytest
@@ -82,3 +83,18 @@ def test_batch_endpoint():
     assert body["rows"][0]["origin"] == "Boise, ID"
     refused = client.post("/api/batch", json={})
     assert refused.status_code == 422 and "Paste" in refused.json()["detail"]
+
+
+def test_unclosed_script_tags_do_not_stall_the_reader():
+    raw = "Content-Type: text/html\n\n" + "<script " * 100_000
+    start = time.perf_counter()
+    build_batch("", [{"name": "a.eml", "text": raw}])
+    assert time.perf_counter() - start < 5
+
+
+def test_huge_content_header_is_refused_quickly():
+    raw = "Content-Type: text/plain" + "; a=b" * 20_000 + "\n\nPU: Dallas, TX"
+    start = time.perf_counter()
+    row = build_batch("", [{"name": "a.eml", "text": raw}])["rows"][0]
+    assert row["to_check"].startswith("NOT READ")
+    assert time.perf_counter() - start < 5

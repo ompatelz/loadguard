@@ -179,3 +179,10 @@ def test_a_date_line_belongs_to_the_stop_above_it():
 
 def test_an_absurd_metric_weight_is_dropped_not_a_crash():
     assert card("9" * 400 + " kg")["fields"]["weight_lbs"] is None
+
+
+def test_accented_city_names():
+    for city in ("Montréal", "Montre\u0301al"):
+        text = f"PU: {city}, QC\nDEL: Trois-Rivières, Québec"
+        fields = extract.build_card(text)["fields"]
+        assert (fields["origin"], fields["destination"]) == ("Montréal, QC", "Trois-Rivières, QC")

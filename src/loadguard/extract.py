@@ -7,6 +7,7 @@ import io
 import json
 import os
 import re
+import unicodedata
 import urllib.request
 from datetime import date, timedelta
 from email import policy
@@ -34,9 +35,7 @@ _CUE_WORDS = (
     "From|To|Pickup|Pick|Deliver|Delivery|Drop|Load|Origin|Dest|PU|DEL(?![ \\t]+(?:Rio|RIO))"
 )
 # A period only belongs to the place after St/Ft/Mt/Pt/Ste; elsewhere it ends a sentence.
-_WORD = (
-    rf"(?:(?!(?:{_CUE_WORDS})\b)(?:(?:St|Ste|Ft|Mt|Pt|ST|STE|FT|MT|PT)\.|[A-Z][A-Za-z'-]{{0,30}}))"
-)
+_WORD = rf"(?:(?!(?:{_CUE_WORDS})\b)(?:(?:St|Ste|Ft|Mt|Pt|ST|STE|FT|MT|PT)\.|[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ'-]{{0,30}}))"
 CITY_ST = re.compile(rf"\b({_WORD}(?:[ \t]+{_WORD}){{0,2}}),?[ \t]+([A-Z]{{2}})\b")
 
 _STATE_NAMES = dict(
@@ -50,7 +49,7 @@ _STATE_NAMES = dict(
         "oklahoma:OK,oregon:OR,pennsylvania:PA,rhode island:RI,south carolina:SC,south dakota:SD,"
         "tennessee:TN,texas:TX,utah:UT,vermont:VT,virginia:VA,washington:WA,west virginia:WV,"
         "wisconsin:WI,wyoming:WY,alberta:AB,british columbia:BC,manitoba:MB,ontario:ON,quebec:QC,"
-        "saskatchewan:SK"
+        "saskatchewan:SK,québec:QC"
     ).split(",")
 )
 # Only after a comma: "Akron, Ohio" is a place, "Ohio produce" is not.
@@ -59,7 +58,7 @@ STATE_NAME = re.compile(rf",[ \t]*({'|'.join(_STATE_NAMES)})\b", re.I | re.A)
 # Lowercase places are trusted only as a whole lane: "dayton oh to erie pa".
 _LOWER = (
     r"((?:(?:st\.?|san|fort|ft|new|el|los|las|santa|des|sioux|salt|little|grand|green|kansas) )?"
-    r"[a-z]{2,30}) ([a-z]{2})"
+    r"[a-zß-öø-ÿ]{2,30}) ([a-z]{2})"
 )
 LOWER_LANE = re.compile(rf"\b{_LOWER} to {_LOWER}\b")
 NOT_A_TOWN = set(
@@ -227,6 +226,7 @@ def extract_rules(text: str, today: date | None = None) -> dict[str, list]:
     unassigned_dates: list[str] = []
     pending: str | None = None  # "Pickup:" on its own line applies to the next one
     stop: str | None = None  # role of the last labelled place
+    text = unicodedata.normalize("NFC", text)  # "e" + accent mark -> "é"
     text = STATE_NAME.sub(lambda m: f", {_STATE_NAMES[m[1].lower()]}", text)
     lines = text.splitlines()
     # One "Date:" line may be the whole load's ship date; a second shows each stop has its own.
@@ -435,16 +435,23 @@ def draft_reply(fields: dict, flags: list) -> str:
     return f"Hi,\n\nThanks for the load. Here is what we have:\n{summary}\n\n{ask}\n\nThank you"
 
 
+# A content header with its folded lines. Python's parser is quadratic in its parameters.
+_CONTENT_HEADER = re.compile(r"(?im)^content-[\w-]+[ \t]*:.*(?:\n[ \t].*)*")
+
+
 def _read_eml(raw: str) -> tuple[str, date | None]:
     """Subject and body of a saved .eml, and the day it was sent ("tomorrow" counts from there).
 
     The other headers are left out: "Date:" would read as a delivery date.
     """
+    unix = raw.replace("\r\n", "\n").replace("\r", "\n")
+    if any(len(header) > 2000 for header in _CONTENT_HEADER.findall(unix)):
+        return "", None
     message = email.message_from_bytes(raw.encode("utf-8", "replace"), policy=policy.default)
     part = message.get_body(preferencelist=("plain", "html"))
     body = part.get_content() if part else ""
     if part and part.get_content_subtype() == "html":
-        body = re.sub(r"(?is)<(style|script)\b.*?</\1>", " ", body)
+        body = re.sub(r"(?is)<(style|script)\b.*?(?:</\1>|\Z)", " ", body)
         body = re.sub(r"(?i)<br\s*/?>|</(p|div|tr|li)>", "\n", body)
         body = html.unescape(re.sub(r"<[^<>]*>", " ", body)).replace("\xa0", " ")
     try:
