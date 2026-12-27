@@ -73,7 +73,7 @@ function renderCard(card) {
   if (card.is_load === false) {
     $("card").replaceChildren(el("p", "Not a load", "stamp"), el("p", card.flags[0].message, "note"));
     if (card.source) $("card").prepend(el("p", card.source, "note"));
-    $("reply").textContent = "";
+    $("reply").textContent = "No reply drafted.";
     return;
   }
   const warned = new Set(card.flags.map(f => f.field));
