@@ -135,6 +135,48 @@ RATE = re.compile(
 )
 
 
+# Column headers of a pipe table, renamed to labels the line rules already read.
+_HEADERS = (
+    ("Rate", r"\b(?:rate|pay)\b"),
+    ("Weight", r"\b(?:weight|wt|lbs)\b"),
+    ("Equipment", r"\b(?:equip(?:ment)?|eq|trailer)\b"),
+    ("Origin", r"\b(?:origin|from|shipper)\b"),
+    ("Destination", r"\b(?:dest(?:ination)?|to|consignee)\b"),
+    ("Pickup", r"\b(?:pick[ -]?up|pu)\b"),
+    ("Delivery", r"\b(?:del(?:ivery)?|drop)\b"),
+)
+_CODE_CELL = re.compile(r"(?<=\|)[ \t]*([VRF])[ \t]*(?=\||$)")
+
+
+def _header(cell: str) -> str | None:
+    return next((name for name, p in _HEADERS if re.search(p, cell, re.I)), None)
+
+
+def _unpipe(text: str) -> str:
+    """Turn the rows under a pipe-table header into "Label: value" lines."""
+    out: list[str] = []
+    header = None
+    for line in text.splitlines():
+        if "|" not in line:
+            header = None
+            out.append(line)
+            continue
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if all(re.fullmatch(r":?-*:?", c) for c in cells):  # the |---| divider
+            continue
+        if not re.search(r"\d", line) and sum(bool(_header(c)) for c in cells) >= 2:
+            header = [_header(c) or c for c in cells]
+        elif header and len(cells) == len(header):
+            out += [
+                f"{name}: {_CODE_CELL.sub(r'\1', cell)}"
+                for name, cell in zip(header, cells, strict=True)
+                if cell
+            ]
+        else:
+            out.append(_CODE_CELL.sub(r" Equipment: \1 ", line))
+    return "\n".join(out)
+
+
 def _number(text: str, decimals: str | None, k: str | None) -> float:
     return float(text.replace(",", "") + (decimals or "")) * (1000 if k else 1)
 
@@ -229,6 +271,7 @@ def extract_rules(text: str, today: date | None = None) -> dict[str, list]:
     stop: str | None = None  # role of the last labelled place
     text = unicodedata.normalize("NFC", text)  # "e" + accent mark -> "é"
     text = STATE_NAME.sub(lambda m: f", {_STATE_NAMES[m[1].lower()]}", text)
+    text = _unpipe(text)
     lines = text.splitlines()
     # One "Date:" line may be the whole load's ship date; a second shows each stop has its own.
     dated_stops = sum(bool(DATE_LINE.match(line)) for line in lines) > 1
@@ -322,6 +365,37 @@ def extract_rules(text: str, today: date | None = None) -> dict[str, list]:
     return found
 
 
+FREIGHT_WORD = re.compile(
+    r"\b(?:loads?|loading|freight|shipments?|ships?|shipper|receiver|consignee|truck|carrier|haul|"
+    r"lane|cover|pick[ -]?up|pickup|pu|p/u|deliver(?:y|s|ing)?)\b",
+    re.I,
+)
+NOT_A_LOAD = (
+    "This does not look like a load: no two places, truck type, weight or per-mile rate, "
+    "and no freight word with a place or date. Nothing was filled in and no reply was drafted."
+)
+
+
+def choose(candidates: dict[str, list], text: str) -> dict | None:
+    """The value shown for each field, or None if the email does not look like a load."""
+    places = len(candidates["origin"]) + len(candidates["destination"])
+    dated = candidates["pickup_date"] or candidates["delivery_date"]
+    # shortcut: keyword test, so an invoice that says "load" and names a city still passes.
+    if not (
+        places >= 2
+        or candidates["equipment"]
+        or candidates["weight_lbs"]
+        or any(rate["type"] == "per_mile" for rate in candidates["rate"])
+        or re.search(r"\b(?:detention|layover|lumper)\b", text, re.I)
+        or ((places or dated) and FREIGHT_WORD.search(text))
+    ):
+        return None
+    fields = {f: (v[0] if v else None) for f, v in candidates.items()}
+    if len(candidates["rate"]) > 1:
+        fields["rate"] = None  # never pick between two amounts of money
+    return fields
+
+
 def llm_extract(text: str) -> dict:
     """Ask Groq for the fields. Only called when GROQ_API_KEY is set."""
     body = {
@@ -354,7 +428,10 @@ def llm_extract(text: str) -> dict:
 def build_card(text: str, today: date | None = None) -> dict:
     """Load card: one value per field (None if unknown), flags, and a drafted reply."""
     candidates = extract_rules(text, today)
-    fields = {f: (v[0] if v else None) for f, v in candidates.items()}
+    fields = choose(candidates, text)
+    if fields is None:
+        flag = {"field": "email", "kind": "not_load", "message": NOT_A_LOAD}
+        return {"is_load": False, "fields": dict.fromkeys(FIELDS), "flags": [flag], "reply": ""}
     canadian = fields["rate"] is not None and re.search(r"\bCAD\b", text, re.I)
     llm_filled = []
     if os.environ.get("GROQ_API_KEY"):
@@ -372,13 +449,13 @@ def build_card(text: str, today: date | None = None) -> dict:
     flags = []
     for name in FIELDS:
         label = name.replace("_lbs", "").replace("_", " ")
-        if fields[name] is None:
-            flags.append({"field": name, "kind": "missing", "message": f"No {label} found."})
-        elif len(candidates[name]) > 1:
+        if len(candidates[name]) > 1:
             options = "; ".join(_show(name, v) for v in candidates[name][:5])
             flags.append(
                 {"field": name, "kind": "conflict", "message": f"Conflicting {label}: {options}."}
             )
+        elif fields[name] is None:
+            flags.append({"field": name, "kind": "missing", "message": f"No {label} found."})
     for name in llm_filled:
         flags.append(
             {"field": name, "kind": "check", "message": f"{name} came from the LLM; verify it."}
@@ -408,7 +485,8 @@ def build_card(text: str, today: date | None = None) -> dict:
                 "message": "Weight is above a typical legal payload; confirm permits.",
             }
         )
-    return {"fields": fields, "flags": flags, "reply": draft_reply(fields, flags)}
+    reply = draft_reply(fields, flags)
+    return {"is_load": True, "fields": fields, "flags": flags, "reply": reply}
 
 
 def _show(name: str, value) -> str:

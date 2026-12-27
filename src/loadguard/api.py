@@ -206,7 +206,10 @@ def batch(emails: Batch):
 
 @app.post("/api/risk")
 def carrier_risk(carrier: Carrier):
-    return risk.score(carrier.model_dump())
+    counts = carrier.model_dump()
+    if problem := risk.impossible(counts):
+        raise HTTPException(422, problem)
+    return risk.score(counts)
 
 
 @app.get("/api/carriers")
@@ -224,6 +227,8 @@ def model_metrics():
 def enqueue(email: Email, owner: Visitor):
     # Re-extract server-side so the queue never stores client-supplied cards.
     card = build_card(email.text)
+    if not card["is_load"]:
+        raise HTTPException(422, card["flags"][0]["message"])
     with closing(db()) as conn, conn:
         row_id = conn.execute(
             "INSERT INTO loads (owner, card) VALUES (?, ?)", [owner, json.dumps(card)]

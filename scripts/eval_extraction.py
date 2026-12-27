@@ -9,7 +9,7 @@ import sys
 from datetime import date
 from pathlib import Path
 
-from loadguard.extract import FIELDS, extract_rules
+from loadguard.extract import FIELDS, choose, extract_rules
 
 ROOT = Path(__file__).parent.parent
 OUT = ROOT / "src/loadguard/model/extraction_metrics.json"
@@ -22,7 +22,8 @@ def evaluate(name: str, failures: bool = False) -> dict:
     correct = whole = wrong = missed = 0
     for i, case in enumerate(cases):
         found = extract_rules(case["text"], TODAY)
-        fields = [found[f][0] if found[f] else None for f in FIELDS]
+        chosen = choose(found, case["text"]) or {}  # exactly what the app would show
+        fields = [chosen.get(f) for f in FIELDS]
         fields[-1] = fields[-1] and fields[-1]["amount"]
         misses = [
             (f, got, gold)

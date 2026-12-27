@@ -26,8 +26,6 @@ const LABELS = { inspections:"Inspections", states:"States inspected in", violat
   oos:"Out-of-service orders", driver_oos:"Driver OOS", vehicle_oos:"Vehicle OOS",
   prior_crashes:"Prior crashes", prior_fatalities:"Prior fatalities",
   prior_injuries:"Prior injuries" };
-const BANDS = { higher:"At least twice the average", moderate:"Between 1x and 2x the average",
-  lower:"Below the average" };
 
 // textContent only: email text is untrusted and must never become HTML.
 function el(tag, text, cls) {
@@ -72,6 +70,12 @@ function laneRoad() {
   return road;
 }
 function renderCard(card) {
+  if (card.is_load === false) {
+    $("card").replaceChildren(el("p", "Not a load", "stamp"), el("p", card.flags[0].message, "note"));
+    if (card.source) $("card").prepend(el("p", card.source, "note"));
+    $("reply").textContent = "";
+    return;
+  }
   const warned = new Set(card.flags.map(f => f.field));
   const f = card.fields;
   const sign = el("div", undefined, "sign");
@@ -88,7 +92,9 @@ function renderCard(card) {
     if (k === "rate") box.classList.add("wide-field");
     const name = k.replace("_lbs", "").replaceAll("_", " ");
     box.append(el("dt", name[0].toUpperCase() + name.slice(1) + (warned.has(k) ? " (check)" : "")),
-      el("dd", show(v)));
+      // Two rates: show both rather than "Missing".
+      el("dd", v === null && card.flags.find(x => x.field === k && x.kind === "conflict")
+        ?.message.replace(/^Conflicting \w+: |\.$/g, "") || show(v)));
     fields.append(box);
   }
   const n = card.flags.length;
@@ -210,15 +216,14 @@ async function loadQueue() {
   }
 }
 
-/* risk gauge: 0 to 100%, zones are the API's band thresholds */
+/* risk gauge: 0 to 100%, with a tick at the sample average */
 function gauge(p, average) {
   const at = (x, r) => [180 - r * Math.cos(Math.PI * x), 180 - r * Math.sin(Math.PI * x)];
   const root = svg("svg", { class:"gauge", viewBox:"0 0 360 200", role:"img",
     "aria-label":`Gauge from 0 to 100 percent reading ${pct(p)}; sample average ${pct(average)}` });
-  for (const [cls, a, b] of [["lower", 0, average], ["moderate", average, 2 * average],
-                             ["higher", 2 * average, 1]]) {
-    root.append(svg("path", { class:cls, d:`M${at(a, 140)}A140 140 0 0 1 ${at(b, 140)}` }));
-  }
+  const [inner, outer] = [at(average, 124), at(average, 156)];
+  root.append(svg("path", { d:`M${at(0, 140)}A140 140 0 0 1 ${at(1, 140)}` }),
+    svg("line", { class:"average", x1:inner[0], y1:inner[1], x2:outer[0], y2:outer[1] }));
   const needle = svg("line", { class:"needle", x1:180, y1:180, x2:180, y2:58 });
   needle.style.transform = `rotate(${p * 180 - 90}deg)`;
   root.append(needle, svg("circle", { cx:180, cy:180, r:10 }),
@@ -227,19 +232,20 @@ function gauge(p, average) {
   return root;
 }
 function renderRisk(r) {
+  if (r.probability === null) return $("risk").replaceChildren(el("p", r.message, "empty"));
   const reading = el("div", undefined, "reading");
-  reading.append(el("span", pct(r.probability), "big"), el("span", BANDS[r.band], `badge ${r.band}`));
+  reading.append(el("span", pct(r.probability), "big"));
   const factors = el("ul", undefined, "factors");
   r.drivers.forEach(d => {
     const item = el("li");
     item.append(el("span", d.factor[0].toUpperCase() + d.factor.slice(1)),
-      el("span", `${d.effect} risk`, d.effect));
+      el("span", `${d.effect} the estimate`));
     factors.append(item);
   });
   $("risk").replaceChildren(gauge(r.probability, r.sample_average), reading,
-    el("p", "Chance of at least one reported crash in the next 12 months. " +
+    el("p", "Estimated chance of at least one reported crash in the next 12 months. " +
       `Sample average: ${pct(r.sample_average)}.`, "note"),
-    el("h3", "Top factors"), factors, el("p", r.disclaimer, "note"));
+    el("p", r.disclaimer, "note"), el("h3", "What moved the number"), factors);
 }
 function estimate() {
   const body = Object.fromEntries([...new FormData($("carrier"))].map(([k, v]) => [k, Number(v)]));

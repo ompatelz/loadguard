@@ -85,7 +85,7 @@ with sync_playwright() as p:
         page.wait_for_selector("#rows td:text('2026-01-06')")
         page.click("#save")
         page.wait_for_selector(".load")
-        page.click("text=Approve")
+        page.click(".load >> button:text('Approve')")
         page.wait_for_selector(".approved .load")
         if not demo:  # the demo's counts are read-only
             page.fill("#fields input[name=states]", "3")

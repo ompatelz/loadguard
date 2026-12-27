@@ -75,7 +75,8 @@ def test_hostile_input_is_rejected_or_handled(client):
     assert client.post("/api/queue", json=huge_rate).status_code == 201
     assert client.get("/api/queue").json()[0]["fields"]["rate"] is None
     headers = {"content-type": "application/json"}
-    lone_surrogate = client.post("/api/queue", content=r'{"text": "\ud800 to"}', headers=headers)
+    surrogate = r'{"text": "PU Boise, ID \ud800 to"}'
+    lone_surrogate = client.post("/api/queue", content=surrogate, headers=headers)
     assert lone_surrogate.status_code == 201
     too_big = client.post("/api/extract", content=b"x" * 200_000, headers=headers)
     assert too_big.status_code == 413
@@ -148,3 +149,40 @@ def test_review_queue_is_private_to_each_visitor(client):
     assert other.get("/api/queue").json() == []
     assert other.post(f"/api/queue/{load_id}", json={"status": "rejected"}).status_code == 404
     assert client.get("/api/queue").json()[0]["status"] == "pending"
+
+
+def test_a_non_load_is_not_queued(client):
+    body = {"text": "Invoice #4521 for $2,300 is overdue. Sara, Austin, TX"}
+    refused = client.post("/api/queue", json=body)
+    assert refused.status_code == 422 and "does not look like a load" in refused.json()["detail"]
+    assert client.get("/api/queue").json() == []
+
+
+ZERO = dict.fromkeys(next(iter(api.DEMO_CARRIERS.values())), 0)
+
+
+def test_no_inspections_means_no_estimate(client):
+    body = client.post("/api/risk", json=ZERO).json()
+    assert body["probability"] is None and body["message"].startswith("No estimate")
+
+
+@pytest.mark.parametrize(
+    "counts",
+    [
+        dict(violations=1),
+        dict(inspections=1, states=2),
+        dict(inspections=1, violations=500),
+        dict(inspections=2, violations=1, oos=2),
+        dict(inspections=2, violations=4, oos=1, driver_oos=1, vehicle_oos=1),
+        dict(inspections=2, prior_injuries=1),
+    ],
+)
+def test_impossible_counts_are_refused(client, counts):
+    refused = client.post("/api/risk", json=ZERO | counts)
+    assert refused.status_code == 422 and isinstance(refused.json()["detail"], str)
+
+
+def test_no_verdict_is_attached_to_a_score(client):
+    for counts in (dict(inspections=300, states=30), dict(inspections=3, states=1)):
+        body = client.post("/api/risk", json=ZERO | counts).json()
+        assert "band" not in body and "does not show a carrier is safe" in body["disclaimer"]

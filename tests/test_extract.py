@@ -3,6 +3,8 @@ import time
 from datetime import date
 from pathlib import Path
 
+import pytest
+
 from loadguard import extract
 
 TODAY = date(2026, 12, 24)
@@ -186,3 +188,61 @@ def test_accented_city_names():
         text = f"PU: {city}, QC\nDEL: Trois-Rivières, Québec"
         fields = extract.build_card(text)["fields"]
         assert (fields["origin"], fields["destination"]) == ("Montréal, QC", "Trois-Rivières, QC")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Hi, our invoice #4521 for $2,300 is overdue. Please pay.\nSara, Austin, TX",
+        "Invoice dated 12/1 for $2,300 is overdue.\nSara, Austin, TX",
+        "Lunch tomorrow?",
+    ],
+)
+def test_an_ordinary_email_is_not_a_load(text):
+    result = card(text)
+    assert result["is_load"] is False and result["reply"] == ""
+    assert set(result["fields"].values()) == {None}
+    assert kinds(result) == {("email", "not_load")}
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Got a load out of Dallas, TX, what is your rate?",
+        "PU Boise, ID 1/9",
+        "need a reefer monday",
+        "Dallas, TX to Reno, NV?",
+        "42,000 lbs, can you take it?",
+    ],
+)
+def test_an_incomplete_load_email_is_still_a_load(text):
+    assert card(text)["is_load"] is True
+
+
+def test_conflicting_rates_are_shown_and_neither_is_picked():
+    result = card("Can't do $3000. We can do $2,650 for Dallas, TX to Reno, NV")
+    assert result["fields"]["rate"] is None
+    message = next(f["message"] for f in result["flags"] if f["field"] == "rate")
+    assert "$3,000.00" in message and "$2,650.00" in message
+    assert ("rate", "conflict") in kinds(result) and "- Rate: TBD" in result["reply"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "| Origin | Destination | Pickup | Equipment | Weight | Rate ($) |\n"
+        "|---|---|---|---|---|---|\n| Dallas, TX | Reno, NV | 1/6 | V | 40000 | 2400 |",
+        "From | To | PU Date | Trailer | Wt | Pay\n"
+        "Dallas, TX | Reno, NV | 1/6 | Van | 40,000 | $2,400",
+    ],
+)
+def test_a_pipe_table_keeps_equipment_weight_and_rate(text):
+    fields = card(text)["fields"]
+    assert (fields["origin"], fields["destination"]) == ("Dallas, TX", "Reno, NV")
+    assert (fields["pickup_date"], fields["equipment"]) == ("2027-01-06", "Dry van")
+    assert (fields["weight_lbs"], fields["rate"]["amount"]) == (40000, 2400.0)
+
+
+def test_a_headerless_pipe_row_reads_the_truck_code():
+    fields = card("| Dallas, TX | Reno, NV | 1/6 | R | $2,400 |")["fields"]
+    assert (fields["equipment"], fields["rate"]["amount"]) == ("Reefer", 2400.0)

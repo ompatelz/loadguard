@@ -22,7 +22,7 @@ app running
 
 - **Carrier risk:** ROC AUC 0.771 on 9,716 held-out carriers, against 0.766 for a two-feature logistic
   regression. The model is barely better than that baseline.
-- **Email extraction:** 122/140 fields on 20 held-out **synthetic** emails, but only 10 of the 20 come out
+- **Email extraction:** 121/140 fields on 20 held-out **synthetic** emails, but only 10 of the 20 come out
   fully right. A person still has to check every ticket.
 
 [72-second video walkthrough](docs/demo.mp4)
@@ -118,7 +118,7 @@ exactly, including "absent" when the email does not say.
 | Set | Fields right | Wrong value | Not found | Emails fully right |
 | --- | --- | --- | --- | --- |
 | Development | 169/175 | 1 | 5 | 22/25 |
-| Held-out | 122/140 | 4 | 14 | 10/20 |
+| Held-out | 121/140 | 4 | 15 | 10/20 |
 
 - [Development set](tests/eval_emails.json): the rules were fixed against these, so this score says
   little about new email.
