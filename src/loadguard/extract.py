@@ -35,7 +35,8 @@ _CUE_WORDS = (
     "From|To|Pickup|Pick|Deliver|Delivery|Drop|Load|Origin|Dest|PU|DEL(?![ \\t]+(?:Rio|RIO))"
 )
 # A period only belongs to the place after St/Ft/Mt/Pt/Ste; elsewhere it ends a sentence.
-_WORD = rf"(?:(?!(?:{_CUE_WORDS})\b)(?:(?:St|Ste|Ft|Mt|Pt|ST|STE|FT|MT|PT)\.|[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ'-]{{0,30}}))"
+_CAPITALISED = "[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ'-]{0,30}"
+_WORD = rf"(?:(?!(?:{_CUE_WORDS})\b)(?:(?:St|Ste|Ft|Mt|Pt|ST|STE|FT|MT|PT)\.|{_CAPITALISED}))"
 CITY_ST = re.compile(rf"\b({_WORD}(?:[ \t]+{_WORD}){{0,2}}),?[ \t]+([A-Z]{{2}})\b")
 
 _STATE_NAMES = dict(
